@@ -36,22 +36,29 @@ jobs:
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
-          gomobile init -ndk "$ANDROID_HOME/ndk/28.2.13676358"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          gomobile init
 
       - name: Build Go AAR
         working-directory: node
         run: |
           mkdir -p ../android/app/libs
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           gomobile bind -target=android/arm64 -androidapi 30 -tags with_utls \
             -ldflags "-s -w" -trimpath -o ../android/app/libs/hcnode.aar .
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14"
+      - name: Install Gradle
+        run: |
+          curl -sSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.14-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.14/bin" >> "$GITHUB_PATH"
 
       - name: Build release APK
         working-directory: android
-        run: gradle assembleRelease --no-daemon --console=plain
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          gradle assembleRelease --no-daemon --console=plain
 
       - name: Collect APK
         run: cp android/app/build/outputs/apk/release/app-release.apk highclaws-phone.apk
