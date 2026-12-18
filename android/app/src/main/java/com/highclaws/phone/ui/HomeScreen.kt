@@ -1,0 +1,432 @@
+package com.highclaws.phone.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.highclaws.phone.ConnState
+import com.highclaws.phone.ControlBackend
+import com.highclaws.phone.NodeController
+import com.highclaws.phone.R
+import com.highclaws.phone.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * HighClaws Phone 唯一页面（可滚动）：
+ * 品牌区 → 连接卡片 → 状态行卡片 → 能力状态卡片 → 日志卡片。
+ */
+@Composable
+fun HomeScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val state: UiState by NodeController.state.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var importUrl by rememberSaveable { mutableStateOf("") }
+
+    // 本地输入状态
+    var endpoint by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var backend by rememberSaveable { mutableStateOf(ControlBackend.AUTO) }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var seeded by rememberSaveable { mutableStateOf(false) }
+
+    // 首次进入时初始化控制器，并把已保存的配置回填到输入框。
+    LaunchedEffect(Unit) {
+        NodeController.init(context.applicationContext)
+        val s = NodeController.state.value
+        if (endpoint.isBlank()) endpoint = s.endpoint
+        if (password.isBlank()) password = s.password
+        backend = s.backend
+    }
+
+    // 若 init 是异步加载配置，则在配置到达时再回填一次（仅一次，不覆盖用户输入）。
+    LaunchedEffect(state.endpoint, state.password, state.backend) {
+        if (!seeded && (state.endpoint.isNotEmpty() || state.password.isNotEmpty())) {
+            if (endpoint.isBlank()) endpoint = state.endpoint
+            if (password.isBlank()) password = state.password
+            backend = state.backend
+            seeded = true
+        }
+    }
+
+    val connected = state.conn == ConnState.CONNECTED
+    val connecting = state.conn == ConnState.CONNECTING
+    val buttonLabel = when {
+        connecting -> stringResource(R.string.btn_connecting)
+        connected -> stringResource(R.string.btn_disconnect)
+        state.conn == ConnState.ERROR -> stringResource(R.string.btn_connect)
+        else -> stringResource(R.string.btn_connect)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(HcColors.Sky400, HcColors.Sky300)))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(Modifier.height(10.dp))
+            BrandHeader()
+            Spacer(Modifier.height(18.dp))
+
+            // ---- 连接卡片 ----
+            HcCard {
+                CardTitle(text = stringResource(R.string.section_connect))
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = endpoint,
+                    onValueChange = { endpoint = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.endpoint_label)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.placeholder_endpoint),
+                            color = HcColors.Slate500,
+                            fontSize = 12.5.sp,
+                        )
+                    },
+                    textStyle = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    ),
+                    minLines = 3,
+                    maxLines = 5,
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            val text = clipboard.getText()?.text ?: return@IconButton
+                            endpoint = text.filterNot { it.isWhitespace() }
+                        }) {
+                            Text(
+                                text = "粘贴",
+                                color = HcColors.Orange600,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hcFieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                )
+                if (endpoint.isNotBlank()) {
+                    Text(
+                        text = "已输入 ${endpoint.count { !it.isWhitespace() }} 字符",
+                        fontSize = 11.sp,
+                        color = HcColors.Ink800.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = importUrl,
+                        onValueChange = { importUrl = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("从链接导入（可选）") },
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = hcFieldColors(),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val u = importUrl.trim()
+                            if (u.isEmpty()) return@Button
+                            scope.launch {
+                                try {
+                                    val text = withContext(Dispatchers.IO) {
+                                        val conn = URL(u).openConnection() as HttpURLConnection
+                                        conn.connectTimeout = 10_000
+                                        conn.readTimeout = 10_000
+                                        conn.inputStream.bufferedReader().use { it.readText() }
+                                    }
+                                    endpoint = text.filterNot { it.isWhitespace() }
+                                    NodeController.log("已从链接导入 ${endpoint.length} 字符")
+                                } catch (t: Throwable) {
+                                    NodeController.log("链接导入失败: ${t.message}")
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = HcColors.Orange600),
+                    ) {
+                        Text("导入")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.password_label)) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.placeholder_password),
+                            color = HcColors.Slate500,
+                            fontSize = 12.5.sp,
+                        )
+                    },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Text(
+                                text = stringResource(
+                                    if (passwordVisible) R.string.password_hide else R.string.password_show
+                                ),
+                                color = HcColors.Orange600,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hcFieldColors(),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.backend_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HcColors.Ink800,
+                )
+                Spacer(Modifier.height(8.dp))
+                BackendSelector(
+                    selected = backend,
+                    onSelect = { backend = it },
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = backendSummary(backend),
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = HcColors.Ink800.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        if (connected) {
+                            NodeController.disconnect(context)
+                        } else {
+                            NodeController.saveConfig(endpoint.trim(), password, backend)
+                            NodeController.connect(context)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    enabled = !connecting,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (connected) HcColors.Ink800 else HcColors.Orange500,
+                        contentColor = Color.White,
+                        disabledContainerColor = HcColors.Orange500.copy(alpha = 0.55f),
+                        disabledContentColor = Color.White.copy(alpha = 0.9f),
+                    ),
+                ) {
+                    if (connecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = buttonLabel,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                if (!connected && !connecting && endpoint.isBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.endpoint_missing),
+                        fontSize = 11.5.sp,
+                        color = HcColors.Orange600,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---- 状态行卡片 ----
+            StatusCard(state = state)
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---- 能力状态卡片 ----
+            HcCard {
+                CardTitle(text = stringResource(R.string.capability_title))
+                Spacer(Modifier.height(4.dp))
+                CapabilityRow(
+                    title = stringResource(R.string.cap_root),
+                    hint = stringResource(R.string.cap_root_hint),
+                    ready = state.rootAvailable,
+                )
+                RowDivider()
+                CapabilityRow(
+                    title = stringResource(R.string.cap_shizuku),
+                    hint = stringResource(R.string.cap_shizuku_hint),
+                    ready = state.shizukuReady,
+                    actionLabel = stringResource(R.string.btn_grant_shizuku),
+                    onAction = {
+                        activity?.let { NodeController.requestShizukuPermission(it) }
+                    },
+                )
+                RowDivider()
+                CapabilityRow(
+                    title = stringResource(R.string.cap_accessibility),
+                    hint = stringResource(R.string.cap_accessibility_hint),
+                    ready = state.accessibilityReady,
+                    actionLabel = stringResource(R.string.btn_open_accessibility),
+                    onAction = {
+                        NodeController.openAccessibilitySettings(context)
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---- 日志卡片 ----
+            LogCard(
+                logs = state.logs,
+                onClear = { NodeController.clearLogs() },
+            )
+
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun BrandHeader() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White)
+                .padding(7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_logo),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall,
+                color = HcColors.Ink900,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.brand_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = HcColors.Ink800.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun hcFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = HcColors.Ink900,
+    unfocusedTextColor = HcColors.Ink900,
+    cursorColor = HcColors.Orange500,
+    focusedBorderColor = HcColors.Orange500,
+    unfocusedBorderColor = HcColors.Sky300,
+    focusedLabelColor = HcColors.Orange600,
+    unfocusedLabelColor = HcColors.Ink600,
+)
+
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}

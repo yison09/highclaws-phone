@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HighClaws 官网品牌色 -->
+    <color name="hc_sky_400">#FF38BDF8</color>
+    <color name="hc_sky_300">#FF7DD3FC</color>
+    <color name="hc_orange_500">#FFF97316</color>
+    <color name="hc_orange_600">#FFEA580C</color>
+    <color name="hc_ink">#FF0C4A6E</color>
+    <color name="hc_ink_dark">#FF082F49</color>
+    <color name="hc_card">#FFFFFFFF</color>
+    <color name="hc_ok">#FF16A34A</color>
+    <color name="hc_error">#FFDC2626</color>
+    <color name="hc_muted">#FF64748B</color>
+</resources>

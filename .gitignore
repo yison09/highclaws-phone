@@ -1,0 +1,14 @@
+.tools/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/.kotlin/
+android/app/libs/hcnode.aar
+android/app/libs/*.jar
+.slimwork/
+*.apk
+*.iml
+.DS_Store
+node/hcnode-android.aar

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      界面完全由 Compose 绘制，XML 主题只负责窗口外观。
+      注意：后端子代理的 AndroidManifest.xml 需在 application/activity 上引用
+      android:theme="@style/Theme.HighClawsPhone"。
+    -->
+    <style name="Theme.HighClawsPhone" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
