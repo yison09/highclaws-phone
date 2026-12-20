@@ -54,6 +54,14 @@ jobs:
           unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-8.14/bin" >> "$GITHUB_PATH"
 
+      - name: Restore signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
       - name: Build release APK
         working-directory: android
         run: |
@@ -62,6 +70,9 @@ jobs:
 
       - name: Collect APK
         run: cp android/app/build/outputs/apk/release/app-release.apk highclaws-phone.apk
+
+      - name: Verify signature
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs highclaws-phone.apk | head -5"
 
       - uses: actions/upload-artifact@v4
         with:
