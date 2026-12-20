@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_PUBLIC_KEY = "public_key"
     private const val KEY_BACKEND = "backend"
     private const val KEY_AUTO_CONNECT = "auto_connect"
+    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
 
     @Volatile
     private var appContext: Context? = null
@@ -63,5 +64,12 @@ object Prefs {
         get() = prefs()?.getBoolean(KEY_AUTO_CONNECT, false) ?: false
         set(value) {
             prefs()?.edit()?.putBoolean(KEY_AUTO_CONNECT, value)?.apply()
+        }
+
+    /** Keep the screen on while the tunnel is connected (FLAG_KEEP_SCREEN_ON). */
+    var keepScreenOn: Boolean
+        get() = prefs()?.getBoolean(KEY_KEEP_SCREEN_ON, true) ?: true
+        set(value) {
+            prefs()?.edit()?.putBoolean(KEY_KEEP_SCREEN_ON, value)?.apply()
         }
 }

@@ -20,6 +20,8 @@
     <string name="btn_connecting">连接中…</string>
     <string name="btn_disconnect">断开连接</string>
     <string name="endpoint_missing">请先填写 Endpoint</string>
+    <string name="keep_screen_on_title">连接期间保持屏幕常亮</string>
+    <string name="keep_screen_on_hint">连接时保持屏幕点亮，断开后恢复系统超时</string>
 
     <!-- 能力状态卡片 -->
     <string name="capability_title">控制能力</string>

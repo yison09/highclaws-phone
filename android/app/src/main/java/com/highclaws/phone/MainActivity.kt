@@ -1,11 +1,16 @@
 package com.highclaws.phone
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
 import com.highclaws.phone.ui.HcTheme
 import com.highclaws.phone.ui.HomeScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,6 +20,25 @@ class MainActivity : ComponentActivity() {
             HcTheme {
                 HomeScreen()
             }
+        }
+        // Keep the screen on while the tunnel is connected and the user asked for it.
+        // Same idea as OpenMinis: FLAG_KEEP_SCREEN_ON on the activity window, tied to
+        // connection state (no system setting, no wake lock).
+        lifecycleScope.launch {
+            NodeController.state
+                .map { it.conn == ConnState.CONNECTED && it.keepScreenOn }
+                .distinctUntilChanged()
+                .collect { want -> applyKeepScreenOn(want) }
+        }
+    }
+
+    private fun applyKeepScreenOn(want: Boolean) {
+        val on = (window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+        if (on == want) return
+        if (want) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 }

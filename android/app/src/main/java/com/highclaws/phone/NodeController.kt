@@ -34,6 +34,7 @@ data class UiState(
     val accessibilityReady: Boolean = false,
     val endpoint: String = "",
     val password: String = "",
+    val keepScreenOn: Boolean = true,
 )
 
 /**
@@ -66,6 +67,7 @@ object NodeController {
                     endpoint = Prefs.endpoint,
                     password = Prefs.password,
                     backend = backend,
+                    keepScreenOn = Prefs.keepScreenOn,
                 )
             }
             registerShizukuListeners()
@@ -133,6 +135,12 @@ object NodeController {
                 activeBackend = "",
             )
         }
+    }
+
+    /** Toggle "keep screen on while connected" (persisted; applied by MainActivity). */
+    fun setKeepScreenOn(enabled: Boolean) {
+        Prefs.keepScreenOn = enabled
+        _state.update { it.copy(keepScreenOn = enabled) }
     }
 
     fun connect(context: Context) {

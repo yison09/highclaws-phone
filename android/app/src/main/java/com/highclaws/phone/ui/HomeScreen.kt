@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -279,6 +280,32 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     lineHeight = 16.sp,
                     color = HcColors.Ink800.copy(alpha = 0.7f),
                 )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.keep_screen_on_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HcColors.Ink800,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.keep_screen_on_hint),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = HcColors.Ink800.copy(alpha = 0.7f),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = state.keepScreenOn,
+                        onCheckedChange = { NodeController.setKeepScreenOn(it) },
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
