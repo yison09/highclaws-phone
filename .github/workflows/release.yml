@@ -64,11 +64,16 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$d/debug.keystore"
             chmod 600 "$d/debug.keystore"
           done
+          sha256sum "$HOME/.android/debug.keystore"
 
       - name: Build release APK
         working-directory: android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          export HC_KEYSTORE_FILE="$HOME/.android/debug.keystore"
+          export HC_KEYSTORE_PASS=android
+          export HC_KEY_ALIAS=androiddebugkey
+          export HC_KEY_PASS=android
           gradle assembleRelease --no-daemon --console=plain
 
       - name: Collect APK

@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// CI passes an explicit keystore (the same PC debug keystore) so every release
+// shares one signature and can update in place. Local builds fall back to the
+// default debug keystore.
+val releaseKeystore = System.getenv("HC_KEYSTORE_FILE")
+
 android {
     namespace = "com.highclaws.phone"
     compileSdk = 35
@@ -21,6 +26,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (!releaseKeystore.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("HC_KEYSTORE_PASS")
+                keyAlias = System.getenv("HC_KEY_ALIAS")
+                keyPassword = System.getenv("HC_KEY_PASS")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -29,8 +45,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Personal sideload build: reuse the debug keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            // Personal sideload build: reuse the debug keystore (CI passes the same
+            // PC debug keystore through HC_KEYSTORE_FILE so signatures stay stable).
+            signingConfig = if (!releaseKeystore.isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
