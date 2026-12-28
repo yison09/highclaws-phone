@@ -70,6 +70,23 @@ func (l *statusLog) wait(t *testing.T, want string, timeout time.Duration) strin
 	}
 }
 
+// snapshot returns the status events seen so far.
+func (l *statusLog) snapshot() []statusEvent {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]statusEvent(nil), l.events...)
+}
+
+// has reports whether a state has been reported already.
+func (l *statusLog) has(state string) bool {
+	for _, event := range l.snapshot() {
+		if event.state == state {
+			return true
+		}
+	}
+	return false
+}
+
 type testKeypair struct {
 	PrivateKey string
 	PublicKey  string
@@ -356,22 +373,42 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 		t.Fatalf("set peer endpoint: %v", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	conn, err := server.net.DialContext(ctx, "tcp", "10.8.255.254:1080")
+	// Nothing has touched the tunnel yet, so no handshake can have happened.
+	if status.has(stateConnected) {
+		t.Fatalf("reported %q before any handshake: %v", stateConnected, status.snapshot())
+	}
+
+	// Kick the WireGuard handshake off with a one-byte UDP datagram before the
+	// TCP dial. Dialing TCP as the very first packet through a tunnel that has
+	// not handshaken yet occasionally lost the SYN and hung until the dial
+	// deadline (seen on GitHub runners); with an established session the TCP
+	// connect is reliable.
+	udp, err := server.net.DialUDPAddrPort(
+		netip.AddrPortFrom(netip.MustParseAddr("10.8.255.1"), 0),
+		netip.MustParseAddrPort("10.8.255.254:1080"),
+	)
+	if err != nil {
+		t.Logf("trigger handshake with UDP: %v", err)
+	} else {
+		_, _ = udp.Write([]byte{0})
+		_ = udp.Close()
+	}
+
+	// "connected" must only be reported now that a handshake has completed,
+	// not when the listener was created.
+	status.wait(t, stateConnected, 15*time.Second)
+
+	conn, err := dialThroughWireGuard(server.net, "tcp", "10.8.255.254:1080", 15*time.Second)
 	if err != nil {
 		t.Logf("server WireGuard state:\n%s", ipcDump(server.dev))
 		t.Logf("client WireGuard state:\n%s", ipcDump(proxy.dev))
+		t.Logf("proxy status events: %v", status.snapshot())
 		t.Fatalf("dial SOCKS5 listener through WireGuard: %v", err)
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatalf("set deadline: %v", err)
 	}
-
-	// The dial above triggers the WireGuard handshake; "connected" must only
-	// appear now, not when the listener was created.
-	status.wait(t, stateConnected, 5*time.Second)
 
 	socks5Connect(t, conn, "127.0.0.1", echoPort)
 	payload := "ping through hc-proxy"
@@ -384,6 +421,29 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 	}
 	if string(got) != payload {
 		t.Fatalf("echo = %q, want %q", got, payload)
+	}
+}
+
+// dialThroughWireGuard dials addr through a netstack WireGuard device. Each
+// attempt has its own short timeout and the whole call is retried until
+// overall times out: the first TCP segment through a freshly handshaken tunnel
+// can still occasionally be dropped on slow CI runners, which hung the old
+// single dial for its full 15s deadline.
+func dialThroughWireGuard(network *netstack.Net, networkName, addr string, timeout time.Duration) (net.Conn, error) {
+	deadline := time.Now().Add(timeout)
+	var lastErr error
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		conn, err := network.DialContext(ctx, networkName, addr)
+		cancel()
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("after %d attempts: %w", attempt, lastErr)
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 }
 
