@@ -8,6 +8,8 @@
 > tunnel (VLESS + Reality → reverse SSH). The sandbox agent SSHes into the phone and gets adb-level control via
 > Shizuku, Root, or an AccessibilityService fallback.
 
+> **English README**: [README.en.md](README.en.md)
+
 ## 功能
 
 - **Safe Connect 设备端**：内置 VLESS + Reality 隧道客户端 + SSH 反向转发，与 `hc safe-expose` 同协议
