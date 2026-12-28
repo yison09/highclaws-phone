@@ -8,8 +8,10 @@ Accessibility executors.
 
 ## Layout
 
-- `node/` — Go module `hcnode` (gomobile-exported API: `Start`, `Stop`, `Version`, `Executor`, `Callback`, `Config`).
-  `node/cmd/hcnoded` is a Linux test harness using the same package with a local shell executor.
+- `node/` — Go module `hcnode` (gomobile-exported API: `Start`, `Stop`, `Version`, `Executor`, `Callback`, `Config`,
+  plus the egress proxy: `ProxyKeygen`, `StartProxy`, `StopProxy`, `ProxyConfig`).
+  `node/cmd/hcnoded` is a Linux test harness using the same package with a local shell executor (`proxy-keygen` /
+  `proxy-serve` run the egress proxy like `hc-proxy`).
 - `android/` — Android app. `NodeController` holds UI state, `HcNodeService` runs the foreground tunnel,
   `Executors.kt` is the only place that touches generated `hcnode.*` classes, `ShizukuShellService` is the Shizuku
   UserService (AIDL `IHcShell`), `PhoneAccessibilityService` implements the accessibility fallback.

@@ -44,6 +44,28 @@ HighClaws 沙盒                      手机 App
 
 参考实现：`hc-cli/src/commands/safe-expose.ts`、`hc-cli/proxy-helper/ssh_tunnel.go`。
 
+## 出网代理（hc-proxy）
+
+把 `hc-cli/proxy-helper`（`hc-proxy serve` / `keygen`）搬到 `node/proxy.go`，让沙盒的浏览器经手机的网络出网：
+
+```
+沙盒浏览器 ──SOCKS5(10.8.255.254:1080)──▶ WireGuard 10.8.0.0/16 ──▶ 手机上的 WireGuard 设备
+                                                                       │ netstack TUN
+                                                                       ▼
+                                                          go-socks5 → 手机自身网络 → 目标站
+```
+
+- 常量与 cli 一致：客户端虚拟地址 `10.8.255.254`，SOCKS5 监听 `10.8.255.254:1080`，MTU 1420，
+  `persistent_keepalive_interval=25`，`allowed_ip=10.8.0.0/16`，`preshared_key` 可选。
+- 配置四字段同 `hc-proxy serve` 的 stdin JSON：`endpoint`（Server WireGuard Endpoint，host:port）、
+  `serverPublicKey`、`presharedKey`、`privateKey`；客户端密钥对由 `ProxyKeygen` 生成（`hc-proxy keygen`）。
+- gomobile 导出：`ProxyKeygen() (string, error)`、`StartProxy(*ProxyConfig, Callback)`、`StopProxy()`；
+  状态复用 `Callback`（`connecting` / `connected` / `disconnected` / `error`）。
+- 客户端公钥填进网页控制台后，沙盒侧才把 10.8.0.0/16 路由到这台手机。
+- 传输层（VLESS + Reality）与 `hc-proxy ssh-tunnel` 等价的部分已由 `node/transport.go` 的
+  `newTunnelDialer` 提供，不重复实现；`forward <port>` 是给 `ssh -o ProxyCommand` 用的本地端口转发，
+  手机上由 `newTunnelDialer` 直接拨号，没有对应入口。
+
 ## 三档控制通道
 
 | 通道 | 权限 | 能做什么 | 限制 |

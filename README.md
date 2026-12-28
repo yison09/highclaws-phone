@@ -108,7 +108,7 @@ cd ../android && gradle assembleRelease
 ## 项目结构
 
 ```
-node/       Go 模块 hcnode（gomobile AAR）：隧道 + SSH 反向转发 + 进程内 SSH 服务端
+node/       Go 模块 hcnode（gomobile AAR）：隧道 + SSH 反向转发 + 进程内 SSH 服务端 + 出网代理（WireGuard + SOCKS5）
   cmd/hcnoded/  Linux 测试程序：同一份代码 + 本地 shell 执行器，不用手机即可验证整条链路
 android/    Android 工程（Kotlin + Compose）
 docs/       架构与协议说明
