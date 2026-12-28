@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +91,11 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var seeded by rememberSaveable { mutableStateOf(false) }
 
+    // 出网代理（WireGuard egress proxy）输入状态
+    var proxyEndpoint by rememberSaveable { mutableStateOf("") }
+    var proxyServerKey by rememberSaveable { mutableStateOf("") }
+    var proxyPresharedKey by rememberSaveable { mutableStateOf("") }
+
     // 首次进入时初始化控制器，并把已保存的配置回填到输入框。
     LaunchedEffect(Unit) {
         NodeController.init(context.applicationContext)
@@ -97,6 +103,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         if (endpoint.isBlank()) endpoint = s.endpoint
         if (password.isBlank()) password = s.password
         backend = s.backend
+        if (proxyEndpoint.isBlank()) proxyEndpoint = s.proxyEndpoint
+        if (proxyServerKey.isBlank()) proxyServerKey = s.proxyServerPublicKey
+        if (proxyPresharedKey.isBlank()) proxyPresharedKey = s.proxyPresharedKey
     }
 
     // 若 init 是异步加载配置，则在配置到达时再回填一次（仅一次，不覆盖用户输入）。
@@ -388,6 +397,128 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         NodeController.openAccessibilitySettings(context)
                     },
                 )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---- 出网代理卡片（hc-proxy） ----
+            HcCard {
+                CardTitle(text = "出网代理（SOCKS5）")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "让沙盒的浏览器经这台手机的网络出网。填好下面两项后启动，再把客户端公钥粘贴到网页控制台。",
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = HcColors.Ink800.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = proxyEndpoint,
+                    onValueChange = { proxyEndpoint = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Server WireGuard Endpoint") },
+                    placeholder = {
+                        Text(
+                            text = "host:port",
+                            color = HcColors.Slate500,
+                            fontSize = 12.5.sp,
+                        )
+                    },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hcFieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = proxyServerKey,
+                    onValueChange = { proxyServerKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Sandbox WireGuard Public Key") },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hcFieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = proxyPresharedKey,
+                    onValueChange = { proxyPresharedKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("WireGuard Preshared Key（可选）") },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hcFieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                )
+                if (state.proxyClientPublicKey.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Client WireGuard Public Key",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HcColors.Ink800,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = state.proxyClientPublicKey,
+                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.5.sp),
+                        color = HcColors.Ink900,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(state.proxyClientPublicKey))
+                            NodeController.log("已复制客户端公钥")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = HcColors.Orange600),
+                    ) {
+                        Text("复制公钥")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                val proxyStatus = when (state.proxyConn) {
+                    ConnState.CONNECTED -> "运行中"
+                    ConnState.CONNECTING -> "启动中…"
+                    ConnState.ERROR -> "出错"
+                    ConnState.STOPPED -> "未启动"
+                }
+                Text(
+                    text = "代理状态：$proxyStatus" +
+                        (if (state.proxyDetail.isNotBlank()) " — ${state.proxyDetail}" else ""),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = HcColors.Ink800.copy(alpha = 0.85f),
+                )
+                Spacer(Modifier.height(10.dp))
+                val proxyRunning = state.proxyConn == ConnState.CONNECTED || state.proxyConn == ConnState.CONNECTING
+                Button(
+                    onClick = {
+                        if (proxyRunning) {
+                            NodeController.stopProxy()
+                        } else {
+                            NodeController.saveProxyConfig(proxyEndpoint, proxyServerKey, proxyPresharedKey)
+                            NodeController.startProxy(context)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (proxyRunning) HcColors.Ink800 else HcColors.Orange500,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text(
+                        text = if (proxyRunning) "停止代理" else "启动代理",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))

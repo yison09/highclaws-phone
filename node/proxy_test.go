@@ -1,0 +1,462 @@
+package hcnode
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/curve25519"
+	"golang.zx2c4.com/wireguard/conn"
+	"golang.zx2c4.com/wireguard/device"
+	"golang.zx2c4.com/wireguard/tun/netstack"
+)
+
+type statusEvent struct {
+	state  string
+	detail string
+}
+
+// statusLog records Callback.OnStatus calls so tests can wait for a state.
+type statusLog struct {
+	mu     sync.Mutex
+	events []statusEvent
+	ch     chan statusEvent
+}
+
+func newStatusLog() *statusLog {
+	return &statusLog{ch: make(chan statusEvent, 32)}
+}
+
+func (l *statusLog) OnStatus(state, detail string) {
+	event := statusEvent{state: state, detail: detail}
+	l.mu.Lock()
+	l.events = append(l.events, event)
+	l.mu.Unlock()
+	select {
+	case l.ch <- event:
+	default:
+	}
+}
+
+// wait blocks until the given state is reported and returns its detail.
+func (l *statusLog) wait(t *testing.T, want string, timeout time.Duration) string {
+	t.Helper()
+	deadline := time.After(timeout)
+	for {
+		select {
+		case event := <-l.ch:
+			if event.state == want {
+				return event.detail
+			}
+		case <-deadline:
+			l.mu.Lock()
+			seen := append([]statusEvent(nil), l.events...)
+			l.mu.Unlock()
+			t.Fatalf("timed out waiting for status %q; saw %v", want, seen)
+			return ""
+		}
+	}
+}
+
+type testKeypair struct {
+	PrivateKey string
+	PublicKey  string
+}
+
+func mustProxyKeypair(t *testing.T) testKeypair {
+	t.Helper()
+	raw, err := ProxyKeygen()
+	if err != nil {
+		t.Fatalf("ProxyKeygen: %v", err)
+	}
+	var kp testKeypair
+	if err := json.Unmarshal([]byte(raw), &kp); err != nil {
+		t.Fatalf("ProxyKeygen returned invalid JSON %q: %v", raw, err)
+	}
+	return kp
+}
+
+func TestProxyKeygen(t *testing.T) {
+	raw, err := ProxyKeygen()
+	if err != nil {
+		t.Fatalf("ProxyKeygen: %v", err)
+	}
+	// Same JSON document `hc-proxy keygen` prints.
+	var fields map[string]string
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		t.Fatalf("unmarshal %q: %v", raw, err)
+	}
+	if len(fields) != 2 || fields["privateKey"] == "" || fields["publicKey"] == "" {
+		t.Fatalf("unexpected keygen output %q", raw)
+	}
+	privateKey, err := base64.StdEncoding.DecodeString(fields["privateKey"])
+	if err != nil || len(privateKey) != curve25519.ScalarSize {
+		t.Fatalf("privateKey is not base64 of %d bytes: %v", curve25519.ScalarSize, err)
+	}
+	publicKey, err := base64.StdEncoding.DecodeString(fields["publicKey"])
+	if err != nil || len(publicKey) != curve25519.ScalarSize {
+		t.Fatalf("publicKey is not base64 of %d bytes: %v", curve25519.ScalarSize, err)
+	}
+	derived, err := curve25519.X25519(privateKey, curve25519.Basepoint)
+	if err != nil {
+		t.Fatalf("derive public key: %v", err)
+	}
+	if !bytes.Equal(derived, publicKey) {
+		t.Fatalf("publicKey is not X25519(privateKey, basepoint)")
+	}
+	if again := mustProxyKeypair(t); again.PrivateKey == fields["privateKey"] {
+		t.Fatalf("ProxyKeygen returned the same key twice")
+	}
+}
+
+func TestStartProxyValidation(t *testing.T) {
+	keys := mustProxyKeypair(t)
+	shortKey := base64.StdEncoding.EncodeToString(make([]byte, 16))
+	cases := []struct {
+		name string
+		cfg  *ProxyConfig
+		want string
+	}{
+		{"nil config", nil, "proxy config is nil"},
+		{
+			"empty endpoint",
+			&ProxyConfig{ServerPublicKey: keys.PublicKey, PrivateKey: keys.PrivateKey},
+			"endpoint is required",
+		},
+		{
+			"invalid private key",
+			&ProxyConfig{Endpoint: "127.0.0.1:1", ServerPublicKey: keys.PublicKey, PrivateKey: "not base64!"},
+			"invalid private key",
+		},
+		{
+			"short private key",
+			&ProxyConfig{Endpoint: "127.0.0.1:1", ServerPublicKey: keys.PublicKey, PrivateKey: shortKey},
+			"invalid private key",
+		},
+		{
+			"invalid server key",
+			&ProxyConfig{Endpoint: "127.0.0.1:1", ServerPublicKey: shortKey, PrivateKey: keys.PrivateKey},
+			"invalid sandbox public key",
+		},
+		{
+			"invalid preshared key",
+			&ProxyConfig{
+				Endpoint:        "127.0.0.1:1",
+				ServerPublicKey: keys.PublicKey,
+				PrivateKey:      keys.PrivateKey,
+				PresharedKey:    shortKey,
+			},
+			"invalid preshared key",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := StartProxy(tc.cfg, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("StartProxy error = %v, want containing %q", err, tc.want)
+			}
+		})
+	}
+	if p := activeProxy(); p != nil {
+		t.Fatalf("a failed StartProxy left a proxy running")
+	}
+}
+
+func TestProxyLifecycle(t *testing.T) {
+	t.Cleanup(StopProxy)
+	keys := mustProxyKeypair(t)
+	cfg := &ProxyConfig{
+		Endpoint:        "127.0.0.1:1",
+		ServerPublicKey: keys.PublicKey,
+		PrivateKey:      keys.PrivateKey,
+	}
+
+	first := newStatusLog()
+	if err := StartProxy(cfg, first); err != nil {
+		t.Fatalf("StartProxy: %v", err)
+	}
+	detail := first.wait(t, stateConnected, 5*time.Second)
+	if !strings.Contains(detail, "10.8.255.254:1080") {
+		t.Fatalf("connected detail = %q, want SOCKS5 address", detail)
+	}
+
+	// A repeated Start replaces the previous proxy.
+	second := newStatusLog()
+	if err := StartProxy(cfg, second); err != nil {
+		t.Fatalf("second StartProxy: %v", err)
+	}
+	first.wait(t, stateDisconnected, 5*time.Second)
+	second.wait(t, stateConnected, 5*time.Second)
+
+	StopProxy()
+	second.wait(t, stateDisconnected, 5*time.Second)
+	if p := activeProxy(); p != nil {
+		t.Fatalf("StopProxy left an active proxy")
+	}
+	// StopProxy is safe to call repeatedly.
+	StopProxy()
+}
+
+func TestProxySOCKS5ThroughWireGuard(t *testing.T) {
+	for _, withPSK := range []bool{false, true} {
+		name := "no preshared key"
+		if withPSK {
+			name = "with preshared key"
+		}
+		t.Run(name, func(t *testing.T) {
+			runProxyE2E(t, withPSK)
+		})
+	}
+}
+
+// runProxyE2E drives the whole data path: a peer WireGuard device standing in
+// for the sandbox dials the client's SOCKS5 listener on 10.8.255.254:1080
+// through the tunnel, asks it to connect to a host echo server, and checks
+// the bytes come back.
+func runProxyE2E(t *testing.T, withPSK bool) {
+	t.Cleanup(StopProxy)
+	echoPort := startEchoServer(t)
+
+	clientKeys := mustProxyKeypair(t)
+	clientPublicKey, err := base64.StdEncoding.DecodeString(clientKeys.PublicKey)
+	if err != nil {
+		t.Fatalf("decode client public key: %v", err)
+	}
+
+	var preshared []byte
+	if withPSK {
+		preshared = make([]byte, curve25519.ScalarSize)
+		if _, err := rand.Read(preshared); err != nil {
+			t.Fatalf("generate preshared key: %v", err)
+		}
+	}
+
+	server := startTestWGServer(t, clientPublicKey, preshared)
+
+	var presharedB64 string
+	if withPSK {
+		presharedB64 = base64.StdEncoding.EncodeToString(preshared)
+	}
+	status := newStatusLog()
+	if err := StartProxy(&ProxyConfig{
+		Endpoint:        fmt.Sprintf("127.0.0.1:%d", server.port),
+		ServerPublicKey: base64.StdEncoding.EncodeToString(server.pub),
+		PresharedKey:    presharedB64,
+		PrivateKey:      clientKeys.PrivateKey,
+	}, status); err != nil {
+		t.Fatalf("StartProxy: %v", err)
+	}
+	status.wait(t, stateConnected, 5*time.Second)
+
+	proxy := activeProxy()
+	if proxy == nil {
+		t.Fatalf("no active proxy after StartProxy")
+	}
+	// Now that the client has bound its WireGuard UDP socket, tell the peer
+	// device where it is so it can start the handshake.
+	clientPort := udpListenPort(t, proxy.dev)
+	peerUpdate := fmt.Sprintf(
+		"public_key=%s\nupdate_only=true\nendpoint=127.0.0.1:%d\n",
+		hex.EncodeToString(clientPublicKey), clientPort,
+	)
+	if err := server.dev.IpcSet(peerUpdate); err != nil {
+		t.Fatalf("set peer endpoint: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	conn, err := server.net.DialContext(ctx, "tcp", "10.8.255.254:1080")
+	if err != nil {
+		t.Logf("server WireGuard state:\n%s", ipcDump(server.dev))
+		t.Logf("client WireGuard state:\n%s", ipcDump(proxy.dev))
+		t.Fatalf("dial SOCKS5 listener through WireGuard: %v", err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatalf("set deadline: %v", err)
+	}
+
+	socks5Connect(t, conn, "127.0.0.1", echoPort)
+	payload := "ping through hc-proxy"
+	if _, err := conn.Write([]byte(payload)); err != nil {
+		t.Fatalf("write payload: %v", err)
+	}
+	got := make([]byte, len(payload))
+	if _, err := io.ReadFull(conn, got); err != nil {
+		t.Fatalf("read echo: %v", err)
+	}
+	if string(got) != payload {
+		t.Fatalf("echo = %q, want %q", got, payload)
+	}
+}
+
+// ipcDump returns the WireGuard device state without private key material.
+func ipcDump(dev *device.Device) string {
+	raw, err := dev.IpcGet()
+	if err != nil {
+		return "IpcGet error: " + err.Error()
+	}
+	var b strings.Builder
+	for _, line := range strings.Split(raw, "\n") {
+		if strings.HasPrefix(line, "private_key=") || strings.HasPrefix(line, "preshared_key=") {
+			continue
+		}
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func activeProxy() *proxyServer {
+	proxyMu.Lock()
+	defer proxyMu.Unlock()
+	return proxyActive
+}
+
+func udpListenPort(t *testing.T, dev *device.Device) int {
+	t.Helper()
+	config, err := dev.IpcGet()
+	if err != nil {
+		t.Fatalf("IpcGet: %v", err)
+	}
+	for _, line := range strings.Split(config, "\n") {
+		value, ok := strings.CutPrefix(line, "listen_port=")
+		if !ok {
+			continue
+		}
+		port, err := strconv.Atoi(value)
+		if err != nil {
+			t.Fatalf("parse listen_port %q: %v", value, err)
+		}
+		if port == 0 {
+			t.Fatalf("WireGuard device has no UDP port")
+		}
+		return port
+	}
+	t.Fatalf("IpcGet output has no listen_port:\n%s", config)
+	return 0
+}
+
+type testWGServer struct {
+	dev  *device.Device
+	net  *netstack.Net
+	port int
+	pub  []byte // WireGuard public key matching dev's private key
+}
+
+// startTestWGServer brings up a WireGuard device with a netstack TUN acting
+// as the sandbox side: its address is 10.8.255.1 and it accepts the client's
+// public key as a peer allowed to use 10.8.255.254.
+func startTestWGServer(t *testing.T, clientPublicKey, preshared []byte) *testWGServer {
+	t.Helper()
+	privateKey := make([]byte, curve25519.ScalarSize)
+	if _, err := rand.Read(privateKey); err != nil {
+		t.Fatalf("generate server private key: %v", err)
+	}
+	publicKey, err := curve25519.X25519(privateKey, curve25519.Basepoint)
+	if err != nil {
+		t.Fatalf("derive server public key: %v", err)
+	}
+	tun, network, err := netstack.CreateNetTUN(
+		[]netip.Addr{netip.MustParseAddr("10.8.255.1")},
+		nil,
+		proxyMTU,
+	)
+	if err != nil {
+		t.Fatalf("create server netstack TUN: %v", err)
+	}
+	dev := device.NewDevice(
+		tun,
+		conn.NewDefaultBind(),
+		device.NewLogger(device.LogLevelError, "wg-test-server: "),
+	)
+	t.Cleanup(dev.Close)
+
+	config := fmt.Sprintf(
+		"private_key=%s\nlisten_port=0\nreplace_peers=true\npublic_key=%s\nallowed_ip=10.8.255.254/32\n",
+		hex.EncodeToString(privateKey), hex.EncodeToString(clientPublicKey),
+	)
+	if len(preshared) > 0 {
+		config += "preshared_key=" + hex.EncodeToString(preshared) + "\n"
+	}
+	if err := dev.IpcSet(config); err != nil {
+		t.Fatalf("configure server WireGuard: %v", err)
+	}
+	if err := dev.Up(); err != nil {
+		t.Fatalf("start server WireGuard: %v", err)
+	}
+	return &testWGServer{dev: dev, net: network, port: udpListenPort(t, dev), pub: publicKey}
+}
+
+// startEchoServer runs a host TCP echo server (the "internet" destination the
+// SOCKS5 server will dial) and returns its port.
+func startEchoServer(t *testing.T) int {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen echo server: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = listener.Close()
+	})
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				_, _ = io.Copy(conn, conn)
+			}(conn)
+		}
+	}()
+	return listener.Addr().(*net.TCPAddr).Port
+}
+
+// socks5Connect performs an unauthenticated SOCKS5 CONNECT (IPv4) to
+// host:port on conn.
+func socks5Connect(t *testing.T, conn net.Conn, host string, port int) {
+	t.Helper()
+	if _, err := conn.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatalf("write SOCKS5 greeting: %v", err)
+	}
+	greeting := make([]byte, 2)
+	if _, err := io.ReadFull(conn, greeting); err != nil {
+		t.Fatalf("read SOCKS5 greeting: %v", err)
+	}
+	if greeting[0] != 5 || greeting[1] != 0 {
+		t.Fatalf("SOCKS5 greeting reply = %v, want [5 0]", greeting)
+	}
+	ip := net.ParseIP(host).To4()
+	if ip == nil {
+		t.Fatalf("test helper needs an IPv4 literal, got %q", host)
+	}
+	request := []byte{
+		5, 1, 0, 1,
+		ip[0], ip[1], ip[2], ip[3],
+		byte(port >> 8), byte(port),
+	}
+	if _, err := conn.Write(request); err != nil {
+		t.Fatalf("write SOCKS5 connect: %v", err)
+	}
+	reply := make([]byte, 10)
+	if _, err := io.ReadFull(conn, reply); err != nil {
+		t.Fatalf("read SOCKS5 connect reply: %v", err)
+	}
+	if reply[0] != 5 || reply[1] != 0 {
+		t.Fatalf("SOCKS5 connect reply = %v, want status 0", reply)
+	}
+}

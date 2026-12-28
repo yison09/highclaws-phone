@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -35,6 +36,13 @@ data class UiState(
     val endpoint: String = "",
     val password: String = "",
     val keepScreenOn: Boolean = true,
+    // WireGuard egress proxy (hc-proxy serve)
+    val proxyConn: ConnState = ConnState.STOPPED,
+    val proxyDetail: String = "",
+    val proxyEndpoint: String = "",
+    val proxyServerPublicKey: String = "",
+    val proxyPresharedKey: String = "",
+    val proxyClientPublicKey: String = "",
 )
 
 /**
@@ -68,6 +76,10 @@ object NodeController {
                     password = Prefs.password,
                     backend = backend,
                     keepScreenOn = Prefs.keepScreenOn,
+                    proxyEndpoint = Prefs.proxyEndpoint,
+                    proxyServerPublicKey = Prefs.proxyServerPublicKey,
+                    proxyPresharedKey = Prefs.proxyPresharedKey,
+                    proxyClientPublicKey = Prefs.proxyClientPublicKey,
                 )
             }
             registerShizukuListeners()
@@ -222,6 +234,116 @@ object NodeController {
 
     fun clearLogs() {
         _state.update { it.copy(logs = emptyList()) }
+    }
+
+    // ---------------------------------------------------------------------
+    // WireGuard egress proxy (hc-proxy serve)
+    // ---------------------------------------------------------------------
+
+    /** Saves the proxy form fields (keys and endpoint); persisted across restarts. */
+    fun saveProxyConfig(endpoint: String, serverPublicKey: String, presharedKey: String) {
+        val ep = endpoint.filterNot { it.isWhitespace() }
+        val serverKey = serverPublicKey.filterNot { it.isWhitespace() }
+        val psk = presharedKey.filterNot { it.isWhitespace() }
+        Prefs.proxyEndpoint = ep
+        Prefs.proxyServerPublicKey = serverKey
+        Prefs.proxyPresharedKey = psk
+        _state.update {
+            it.copy(
+                proxyEndpoint = ep,
+                proxyServerPublicKey = serverKey,
+                proxyPresharedKey = psk,
+            )
+        }
+    }
+
+    /** Generates and persists a client keypair the first time it is needed. */
+    @Synchronized
+    private fun ensureProxyKeypair(): Boolean {
+        if (Prefs.proxyPrivateKey.isNotBlank() && Prefs.proxyClientPublicKey.isNotBlank()) return true
+        return try {
+            val json = JSONObject(GoBridge.proxyKeygen())
+            val privateKey = json.getString("privateKey")
+            val publicKey = json.getString("publicKey")
+            Prefs.proxyPrivateKey = privateKey
+            Prefs.proxyClientPublicKey = publicKey
+            _state.update { it.copy(proxyClientPublicKey = publicKey) }
+            log("已生成客户端 WireGuard 密钥")
+            true
+        } catch (t: Throwable) {
+            log("生成 WireGuard 密钥失败：${t.message ?: t.javaClass.simpleName}")
+            false
+        }
+    }
+
+    fun startProxy(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        Prefs.init(app)
+
+        val cur = _state.value
+        if (cur.proxyConn == ConnState.CONNECTING || cur.proxyConn == ConnState.CONNECTED) {
+            log("出网代理已在运行")
+            return
+        }
+        if (cur.proxyEndpoint.isBlank() || cur.proxyServerPublicKey.isBlank()) {
+            _state.update {
+                it.copy(
+                    proxyConn = ConnState.ERROR,
+                    proxyDetail = "请先填写 Server WireGuard Endpoint 与 Sandbox WireGuard Public Key",
+                )
+            }
+            log("无法启动代理：Endpoint 或 Sandbox Public Key 为空")
+            return
+        }
+        if (!ensureProxyKeypair()) {
+            _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = "生成 WireGuard 密钥失败") }
+            return
+        }
+
+        _state.update {
+            it.copy(proxyConn = ConnState.CONNECTING, proxyDetail = "正在启动 WireGuard 出网代理…")
+        }
+        log("启动出网代理")
+        val cfg = _state.value
+        scope.launch {
+            try {
+                val config = GoBridge.proxyConfig(
+                    cfg.proxyEndpoint,
+                    cfg.proxyServerPublicKey,
+                    cfg.proxyPresharedKey,
+                    Prefs.proxyPrivateKey,
+                )
+                GoBridge.startProxy(config)
+            } catch (t: Throwable) {
+                val msg = t.message ?: t.javaClass.simpleName
+                _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = msg) }
+                log("启动代理失败：$msg")
+            }
+        }
+    }
+
+    fun stopProxy() {
+        log("停止出网代理")
+        try {
+            GoBridge.stopProxy()
+        } catch (t: Throwable) {
+            log("停止代理失败：${t.message ?: t.javaClass.simpleName}")
+        }
+        _state.update { it.copy(proxyConn = ConnState.STOPPED, proxyDetail = "") }
+    }
+
+    /** Called from the Go callback thread for the egress proxy. */
+    internal fun onProxyStatus(state: String, detail: String) {
+        val conn = when (state.lowercase()) {
+            "connecting" -> ConnState.CONNECTING
+            "connected" -> ConnState.CONNECTED
+            "disconnected" -> ConnState.STOPPED
+            "error" -> ConnState.ERROR
+            else -> _state.value.proxyConn
+        }
+        log("代理状态：$state${if (detail.isNotBlank()) " — $detail" else ""}")
+        _state.update { it.copy(proxyConn = conn, proxyDetail = detail) }
     }
 
     // ---------------------------------------------------------------------

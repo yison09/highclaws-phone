@@ -23,6 +23,7 @@ import hcnode.Config
 import hcnode.ExecResult
 import hcnode.Executor
 import hcnode.Hcnode
+import hcnode.ProxyConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -83,6 +84,40 @@ object GoBridge {
         Hcnode.version() ?: ""
     } catch (_: Throwable) {
         ""
+    }
+
+    /** WireGuard egress proxy config (hc-proxy serve's four fields). */
+    fun proxyConfig(
+        endpoint: String,
+        serverPublicKey: String,
+        presharedKey: String,
+        privateKey: String,
+    ): ProxyConfig {
+        val c = ProxyConfig()
+        c.setEndpoint(endpoint)
+        c.setServerPublicKey(serverPublicKey)
+        c.setPresharedKey(presharedKey)
+        c.setPrivateKey(privateKey)
+        return c
+    }
+
+    /** Generates a WireGuard keypair; returns {"privateKey":…,"publicKey":…} JSON. */
+    fun proxyKeygen(): String = Hcnode.proxyKeygen()
+
+    /** Throws if the Go side fails to start the WireGuard egress proxy. */
+    fun startProxy(config: ProxyConfig) {
+        Hcnode.startProxy(config, ProxyStatusCallback)
+    }
+
+    fun stopProxy() {
+        Hcnode.stopProxy()
+    }
+}
+
+/** Adapter handed to Go: egress proxy status changes update NodeController. */
+object ProxyStatusCallback : Callback {
+    override fun onStatus(state: String?, detail: String?) {
+        NodeController.onProxyStatus(state ?: "", detail ?: "")
     }
 }
 

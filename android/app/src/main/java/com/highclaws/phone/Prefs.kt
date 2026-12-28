@@ -13,6 +13,11 @@ object Prefs {
     private const val KEY_PASSWORD = "password"
     private const val KEY_PUBLIC_KEY = "public_key"
     private const val KEY_BACKEND = "backend"
+    private const val KEY_PROXY_ENDPOINT = "proxy_endpoint"
+    private const val KEY_PROXY_SERVER_KEY = "proxy_server_key"
+    private const val KEY_PROXY_PRESHARED_KEY = "proxy_preshared_key"
+    private const val KEY_PROXY_PRIVATE_KEY = "proxy_private_key"
+    private const val KEY_PROXY_CLIENT_KEY = "proxy_client_key"
     private const val KEY_AUTO_CONNECT = "auto_connect"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
 
@@ -44,6 +49,44 @@ object Prefs {
         get() = prefs()?.getString(KEY_PUBLIC_KEY, "") ?: ""
         set(value) {
             prefs()?.edit()?.putString(KEY_PUBLIC_KEY, value)?.apply()
+        }
+
+    /**
+     * WireGuard egress proxy (`hc-proxy serve`): Server WireGuard Endpoint as
+     * host:port, exactly as printed by the HighClaws console.
+     */
+    var proxyEndpoint: String
+        get() = prefs()?.getString(KEY_PROXY_ENDPOINT, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_PROXY_ENDPOINT, value)?.apply()
+        }
+
+    /** WireGuard egress proxy: Sandbox WireGuard Public Key (base64). */
+    var proxyServerPublicKey: String
+        get() = prefs()?.getString(KEY_PROXY_SERVER_KEY, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_PROXY_SERVER_KEY, value)?.apply()
+        }
+
+    /** WireGuard egress proxy: optional Preshared Key (base64, empty = none). */
+    var proxyPresharedKey: String
+        get() = prefs()?.getString(KEY_PROXY_PRESHARED_KEY, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_PROXY_PRESHARED_KEY, value)?.apply()
+        }
+
+    /** WireGuard egress proxy: Client Private Key (base64), generated on first start. */
+    var proxyPrivateKey: String
+        get() = prefs()?.getString(KEY_PROXY_PRIVATE_KEY, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_PROXY_PRIVATE_KEY, value)?.apply()
+        }
+
+    /** WireGuard egress proxy: Client Public Key (base64) to paste into the console. */
+    var proxyClientPublicKey: String
+        get() = prefs()?.getString(KEY_PROXY_CLIENT_KEY, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_PROXY_CLIENT_KEY, value)?.apply()
         }
 
     var backend: ControlBackend
