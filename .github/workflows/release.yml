@@ -66,14 +66,29 @@ jobs:
           done
           sha256sum "$HOME/.android/debug.keystore"
 
+      - name: Check versionName matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          name=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts | head -1)
+          if [ "${GITHUB_REF_NAME}" != "v${name}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match versionName ${name}; bump android/app/build.gradle.kts first" >&2
+            exit 1
+          fi
+
       - name: Build release APK
         working-directory: android
+        env:
+          # Signing passwords come from repository secrets; the AOSP debug
+          # keystore defaults keep CI working when no secret is configured.
+          HC_KEYSTORE_PASS_SECRET: ${{ secrets.HC_KEYSTORE_PASS }}
+          HC_KEY_ALIAS_SECRET: ${{ secrets.HC_KEY_ALIAS }}
+          HC_KEY_PASS_SECRET: ${{ secrets.HC_KEY_PASS }}
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           export HC_KEYSTORE_FILE="$HOME/.android/debug.keystore"
-          export HC_KEYSTORE_PASS=android
-          export HC_KEY_ALIAS=androiddebugkey
-          export HC_KEY_PASS=android
+          export HC_KEYSTORE_PASS="${HC_KEYSTORE_PASS_SECRET:-android}"
+          export HC_KEY_ALIAS="${HC_KEY_ALIAS_SECRET:-androiddebugkey}"
+          export HC_KEY_PASS="${HC_KEY_PASS_SECRET:-android}"
           gradle assembleRelease --no-daemon --console=plain
 
       - name: Collect APK

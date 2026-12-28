@@ -160,6 +160,25 @@ func TestStartProxyValidation(t *testing.T) {
 			},
 			"invalid preshared key",
 		},
+		{
+			"endpoint without port",
+			&ProxyConfig{Endpoint: "127.0.0.1", ServerPublicKey: keys.PublicKey, PrivateKey: keys.PrivateKey},
+			"endpoint must be host:port",
+		},
+		{
+			"endpoint with newline",
+			&ProxyConfig{
+				Endpoint:        "127.0.0.1:1\nallowed_ip=0.0.0.0/0",
+				ServerPublicKey: keys.PublicKey,
+				PrivateKey:      keys.PrivateKey,
+			},
+			"endpoint must not contain newlines",
+		},
+		{
+			"endpoint port out of range",
+			&ProxyConfig{Endpoint: "127.0.0.1:0", ServerPublicKey: keys.PublicKey, PrivateKey: keys.PrivateKey},
+			"endpoint port must be between 1 and 65535",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,6 +195,13 @@ func TestStartProxyValidation(t *testing.T) {
 
 func TestProxyLifecycle(t *testing.T) {
 	t.Cleanup(StopProxy)
+	oldTimeout, oldPoll := proxyHandshakeTimeout, proxyHandshakePoll
+	proxyHandshakeTimeout = 400 * time.Millisecond
+	proxyHandshakePoll = 20 * time.Millisecond
+	t.Cleanup(func() {
+		proxyHandshakeTimeout = oldTimeout
+		proxyHandshakePoll = oldPoll
+	})
 	keys := mustProxyKeypair(t)
 	cfg := &ProxyConfig{
 		Endpoint:        "127.0.0.1:1",
@@ -187,9 +213,13 @@ func TestProxyLifecycle(t *testing.T) {
 	if err := StartProxy(cfg, first); err != nil {
 		t.Fatalf("StartProxy: %v", err)
 	}
-	detail := first.wait(t, stateConnected, 5*time.Second)
-	if !strings.Contains(detail, "10.8.255.254:1080") {
-		t.Fatalf("connected detail = %q, want SOCKS5 address", detail)
+	// The listener is up immediately, but "connected" waits for a real
+	// WireGuard handshake. With no reachable peer the probe must time out
+	// and report an explicit error instead of claiming success.
+	first.wait(t, stateConnecting, 2*time.Second)
+	detail := first.wait(t, stateError, 3*time.Second)
+	if !strings.Contains(detail, "handshake timed out") {
+		t.Fatalf("timeout detail = %q, want handshake timeout hint", detail)
 	}
 
 	// A repeated Start replaces the previous proxy.
@@ -197,8 +227,9 @@ func TestProxyLifecycle(t *testing.T) {
 	if err := StartProxy(cfg, second); err != nil {
 		t.Fatalf("second StartProxy: %v", err)
 	}
-	first.wait(t, stateDisconnected, 5*time.Second)
-	second.wait(t, stateConnected, 5*time.Second)
+	// The replaced instance must not report anything to its old callback;
+	// only the new instance emits status now.
+	second.wait(t, stateConnecting, 2*time.Second)
 
 	StopProxy()
 	second.wait(t, stateDisconnected, 5*time.Second)
@@ -208,6 +239,56 @@ func TestProxyLifecycle(t *testing.T) {
 	// StopProxy is safe to call repeatedly.
 	StopProxy()
 }
+
+func TestStartProxyWhitespacePresharedKey(t *testing.T) {
+	t.Cleanup(StopProxy)
+	oldTimeout, oldPoll := proxyHandshakeTimeout, proxyHandshakePoll
+	proxyHandshakeTimeout = 50 * time.Millisecond
+	proxyHandshakePoll = 10 * time.Millisecond
+	t.Cleanup(func() {
+		proxyHandshakeTimeout = oldTimeout
+		proxyHandshakePoll = oldPoll
+	})
+	keys := mustProxyKeypair(t)
+	err := StartProxy(&ProxyConfig{
+		Endpoint:        "127.0.0.1:1",
+		ServerPublicKey: keys.PublicKey,
+		PrivateKey:      keys.PrivateKey,
+		PresharedKey:    "   ",
+	}, nil)
+	if err != nil {
+		t.Fatalf("whitespace preshared key should be treated as absent: %v", err)
+	}
+}
+
+func TestProxySourceAllowed(t *testing.T) {
+	cases := []struct {
+		addr string
+		want bool
+	}{
+		{"10.8.255.1:41000", true},
+		{"10.8.255.9:41000", false},
+		{"10.8.255.254:41000", false},
+		{"10.8.0.1:1080", false},
+		{"192.168.1.5:1234", false},
+		{"not-an-address", false},
+		{"", false},
+	}
+	for _, tc := range cases {
+		var addr net.Addr
+		if tc.addr != "" {
+			addr = testAddr(tc.addr)
+		}
+		if got := proxySourceAllowed(addr); got != tc.want {
+			t.Errorf("proxySourceAllowed(%q) = %v, want %v", tc.addr, got, tc.want)
+		}
+	}
+}
+
+type testAddr string
+
+func (a testAddr) Network() string { return "tcp" }
+func (a testAddr) String() string  { return string(a) }
 
 func TestProxySOCKS5ThroughWireGuard(t *testing.T) {
 	for _, withPSK := range []bool{false, true} {
@@ -258,7 +339,7 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 	}, status); err != nil {
 		t.Fatalf("StartProxy: %v", err)
 	}
-	status.wait(t, stateConnected, 5*time.Second)
+	status.wait(t, stateConnecting, 5*time.Second)
 
 	proxy := activeProxy()
 	if proxy == nil {
@@ -287,6 +368,10 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatalf("set deadline: %v", err)
 	}
+
+	// The dial above triggers the WireGuard handshake; "connected" must only
+	// appear now, not when the listener was created.
+	status.wait(t, stateConnected, 5*time.Second)
 
 	socks5Connect(t, conn, "127.0.0.1", echoPort)
 	payload := "ping through hc-proxy"
