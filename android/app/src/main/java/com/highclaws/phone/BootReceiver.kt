@@ -23,7 +23,7 @@ class BootReceiver : BroadcastReceiver() {
             ContextCompat.startForegroundService(app, serviceIntent)
         } catch (t: Throwable) {
             try {
-                NodeController.log("开机自动连接失败：${t.message ?: t.javaClass.simpleName}")
+                NodeController.log("Auto-connect after boot failed: ${t.message ?: t.javaClass.simpleName}")
             } catch (_: Throwable) {
             }
         }

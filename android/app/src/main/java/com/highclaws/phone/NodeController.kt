@@ -87,6 +87,12 @@ object NodeController {
         refreshCapabilities()
     }
 
+    /** Resolves a string resource in the selected UI language. */
+    internal fun str(resId: Int, vararg args: Any): String {
+        val ctx = appContext ?: return ""
+        return AppLocale.str(ctx, resId, *args)
+    }
+
     private fun registerShizukuListeners() {
         try {
             Shizuku.addBinderReceivedListener {
@@ -94,12 +100,12 @@ object NodeController {
             }
             Shizuku.addBinderDeadListener {
                 _state.update { it.copy(shizukuReady = false) }
-                log("Shizuku 服务已断开")
+                log("Shizuku service disconnected")
             }
             Shizuku.addRequestPermissionResultListener { requestCode, grantResult ->
                 if (requestCode == SHIZUKU_REQUEST_CODE) {
                     val granted = grantResult == PackageManager.PERMISSION_GRANTED
-                    log(if (granted) "Shizuku 权限已授予" else "Shizuku 权限被拒绝")
+                    log(if (granted) "Shizuku permission granted" else "Shizuku permission denied")
                     if (granted) {
                         refreshCapabilities()
                     } else {
@@ -108,7 +114,7 @@ object NodeController {
                 }
             }
         } catch (t: Throwable) {
-            log("注册 Shizuku 监听失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to register Shizuku listeners: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 
@@ -163,24 +169,32 @@ object NodeController {
 
         val cur = _state.value
         if (cur.conn == ConnState.CONNECTING || cur.conn == ConnState.CONNECTED) {
-            log("已在连接中或已连接")
+            log("Already connecting or connected")
             return
         }
         if (cur.endpoint.isBlank()) {
-            _state.update { it.copy(conn = ConnState.ERROR, detail = "请先填写 Endpoint") }
-            log("无法连接：Endpoint 为空")
+            _state.update { it.copy(conn = ConnState.ERROR, detail = str(R.string.endpoint_missing)) }
+            log("Cannot connect: endpoint is empty")
             return
         }
 
         Prefs.autoConnect = true
-        _state.update { it.copy(conn = ConnState.CONNECTING, detail = "正在启动隧道…", activeBackend = "") }
-        log("请求连接")
+        _state.update {
+            it.copy(
+                conn = ConnState.CONNECTING,
+                detail = str(R.string.detail_starting_tunnel),
+                activeBackend = "",
+            )
+        }
+        log("Connect requested")
         try {
             ContextCompat.startForegroundService(app, Intent(app, HcNodeService::class.java))
         } catch (t: Throwable) {
             val msg = t.message ?: t.javaClass.simpleName
-            _state.update { it.copy(conn = ConnState.ERROR, detail = "启动服务失败：$msg") }
-            log("启动服务失败：$msg")
+            _state.update {
+                it.copy(conn = ConnState.ERROR, detail = str(R.string.detail_start_service_failed, msg))
+            }
+            log("Failed to start service: $msg")
         }
     }
 
@@ -188,24 +202,24 @@ object NodeController {
         val app = context.applicationContext
         Prefs.init(app)
         Prefs.autoConnect = false
-        log("断开连接")
+        log("Disconnecting")
         _state.update { it.copy(conn = ConnState.STOPPED, detail = "", activeBackend = "") }
         try {
             app.stopService(Intent(app, HcNodeService::class.java))
         } catch (t: Throwable) {
-            log("停止服务失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to stop service: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 
     fun requestShizukuPermission(activity: Activity) {
         try {
             if (!Shizuku.pingBinder()) {
-                log("Shizuku 服务未运行，请先启动 Shizuku")
+                log("Shizuku service is not running")
                 _state.update { it.copy(shizukuReady = false) }
                 return
             }
             if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-                log("Shizuku 权限已授予")
+                log("Shizuku permission granted")
                 _state.update { it.copy(shizukuReady = true) }
                 refreshCapabilities()
                 return
@@ -214,11 +228,11 @@ object NodeController {
                 try {
                     Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
                 } catch (t: Throwable) {
-                    log("请求 Shizuku 权限失败：${t.message ?: t.javaClass.simpleName}")
+                    log("Failed to request Shizuku permission: ${t.message ?: t.javaClass.simpleName}")
                 }
             }
         } catch (t: Throwable) {
-            log("请求 Shizuku 权限失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to request Shizuku permission: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 
@@ -228,7 +242,7 @@ object NodeController {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         } catch (t: Throwable) {
-            log("打开无障碍设置失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to open accessibility settings: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 
@@ -268,10 +282,10 @@ object NodeController {
             Prefs.proxyPrivateKey = privateKey
             Prefs.proxyClientPublicKey = publicKey
             _state.update { it.copy(proxyClientPublicKey = publicKey) }
-            log("已生成客户端 WireGuard 密钥")
+            log("Generated client WireGuard key pair")
             true
         } catch (t: Throwable) {
-            log("生成 WireGuard 密钥失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to generate WireGuard key: ${t.message ?: t.javaClass.simpleName}")
             false
         }
     }
@@ -283,28 +297,30 @@ object NodeController {
 
         val cur = _state.value
         if (cur.proxyConn == ConnState.CONNECTING || cur.proxyConn == ConnState.CONNECTED) {
-            log("出网代理已在运行")
+            log("Egress proxy already running")
             return
         }
         if (cur.proxyEndpoint.isBlank() || cur.proxyServerPublicKey.isBlank()) {
             _state.update {
                 it.copy(
                     proxyConn = ConnState.ERROR,
-                    proxyDetail = "请先填写 Server WireGuard Endpoint 与 Sandbox WireGuard Public Key",
+                    proxyDetail = str(R.string.proxy_error_missing_fields),
                 )
             }
-            log("无法启动代理：Endpoint 或 Sandbox Public Key 为空")
+            log("Cannot start proxy: endpoint or sandbox public key is empty")
             return
         }
         if (!ensureProxyKeypair()) {
-            _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = "生成 WireGuard 密钥失败") }
+            _state.update {
+                it.copy(proxyConn = ConnState.ERROR, proxyDetail = str(R.string.proxy_error_keygen_failed))
+            }
             return
         }
 
         _state.update {
-            it.copy(proxyConn = ConnState.CONNECTING, proxyDetail = "正在启动 WireGuard 出网代理…")
+            it.copy(proxyConn = ConnState.CONNECTING, proxyDetail = str(R.string.proxy_detail_starting))
         }
-        log("启动出网代理")
+        log("Starting egress proxy")
         val cfg = _state.value
         scope.launch {
             try {
@@ -318,17 +334,17 @@ object NodeController {
             } catch (t: Throwable) {
                 val msg = t.message ?: t.javaClass.simpleName
                 _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = msg) }
-                log("启动代理失败：$msg")
+                log("Failed to start proxy: $msg")
             }
         }
     }
 
     fun stopProxy() {
-        log("停止出网代理")
+        log("Stopping egress proxy")
         try {
             GoBridge.stopProxy()
         } catch (t: Throwable) {
-            log("停止代理失败：${t.message ?: t.javaClass.simpleName}")
+            log("Failed to stop proxy: ${t.message ?: t.javaClass.simpleName}")
         }
         _state.update { it.copy(proxyConn = ConnState.STOPPED, proxyDetail = "") }
     }
@@ -342,7 +358,7 @@ object NodeController {
             "error" -> ConnState.ERROR
             else -> _state.value.proxyConn
         }
-        log("代理状态：$state${if (detail.isNotBlank()) " — $detail" else ""}")
+        log("Proxy status: $state${if (detail.isNotBlank()) " — $detail" else ""}")
         _state.update { it.copy(proxyConn = conn, proxyDetail = detail) }
     }
 
@@ -372,7 +388,7 @@ object NodeController {
             "error" -> ConnState.ERROR
             else -> _state.value.conn
         }
-        log("状态：$state${if (detail.isNotBlank()) " — $detail" else ""}")
+        log("Status: $state${if (detail.isNotBlank()) " — $detail" else ""}")
         _state.update {
             it.copy(
                 conn = conn,

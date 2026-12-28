@@ -3,6 +3,7 @@ package com.highclaws.phone.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.highclaws.phone.AppLocale
 import com.highclaws.phone.ConnState
 import com.highclaws.phone.ControlBackend
 import com.highclaws.phone.NodeController
@@ -90,6 +92,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     var backend by rememberSaveable { mutableStateOf(ControlBackend.AUTO) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var seeded by rememberSaveable { mutableStateOf(false) }
+
+    // 界面语言（跟随系统 / English / 简体中文）
+    var languageTag by rememberSaveable { mutableStateOf(AppLocale.currentTag(context)) }
 
     // 出网代理（WireGuard egress proxy）输入状态
     var proxyEndpoint by rememberSaveable { mutableStateOf("") }
@@ -173,7 +178,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                             endpoint = text.filterNot { it.isWhitespace() }
                         }) {
                             Text(
-                                text = "粘贴",
+                                text = stringResource(R.string.btn_paste),
                                 color = HcColors.Orange600,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -186,7 +191,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 )
                 if (endpoint.isNotBlank()) {
                     Text(
-                        text = "已输入 ${endpoint.count { !it.isWhitespace() }} 字符",
+                        text = stringResource(
+                            R.string.endpoint_chars_entered,
+                            endpoint.count { !it.isWhitespace() },
+                        ),
                         fontSize = 11.sp,
                         color = HcColors.Ink800.copy(alpha = 0.6f),
                         modifier = Modifier.padding(start = 4.dp, top = 2.dp),
@@ -202,7 +210,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         onValueChange = { importUrl = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        label = { Text("从链接导入（可选）") },
+                        label = { Text(stringResource(R.string.import_url_label)) },
                         textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                         shape = RoundedCornerShape(12.dp),
                         colors = hcFieldColors(),
@@ -221,15 +229,15 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                                         conn.inputStream.bufferedReader().use { it.readText() }
                                     }
                                     endpoint = text.filterNot { it.isWhitespace() }
-                                    NodeController.log("已从链接导入 ${endpoint.length} 字符")
+                                    NodeController.log("Imported ${endpoint.length} characters from link")
                                 } catch (t: Throwable) {
-                                    NodeController.log("链接导入失败: ${t.message}")
+                                    NodeController.log("Link import failed: ${t.message}")
                                 }
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = HcColors.Orange600),
                     ) {
-                        Text("导入")
+                        Text(stringResource(R.string.btn_import))
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -403,10 +411,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
             // ---- 出网代理卡片（hc-proxy） ----
             HcCard {
-                CardTitle(text = "出网代理（SOCKS5）")
+                CardTitle(text = stringResource(R.string.section_egress_proxy))
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "让沙盒的浏览器经这台手机的网络出网。填好下面两项后启动，再把客户端公钥粘贴到网页控制台。",
+                    text = stringResource(R.string.egress_proxy_desc),
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp,
                     color = HcColors.Ink800.copy(alpha = 0.7f),
@@ -417,10 +425,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     onValueChange = { proxyEndpoint = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Server WireGuard Endpoint") },
+                    label = { Text(stringResource(R.string.proxy_endpoint_label)) },
                     placeholder = {
                         Text(
-                            text = "host:port",
+                            text = stringResource(R.string.placeholder_proxy_endpoint),
                             color = HcColors.Slate500,
                             fontSize = 12.5.sp,
                         )
@@ -436,7 +444,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     onValueChange = { proxyServerKey = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("Sandbox WireGuard Public Key") },
+                    label = { Text(stringResource(R.string.proxy_server_key_label)) },
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                     shape = RoundedCornerShape(12.dp),
                     colors = hcFieldColors(),
@@ -448,7 +456,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     onValueChange = { proxyPresharedKey = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text("WireGuard Preshared Key（可选）") },
+                    label = { Text(stringResource(R.string.proxy_preshared_key_label)) },
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                     shape = RoundedCornerShape(12.dp),
                     colors = hcFieldColors(),
@@ -457,7 +465,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 if (state.proxyClientPublicKey.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Client WireGuard Public Key",
+                        text = stringResource(R.string.proxy_client_key_title),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = HcColors.Ink800,
@@ -472,23 +480,26 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     Button(
                         onClick = {
                             clipboard.setText(AnnotatedString(state.proxyClientPublicKey))
-                            NodeController.log("已复制客户端公钥")
+                            NodeController.log("Client public key copied")
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = HcColors.Orange600),
                     ) {
-                        Text("复制公钥")
+                        Text(stringResource(R.string.btn_copy_public_key))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 val proxyStatus = when (state.proxyConn) {
-                    ConnState.CONNECTED -> "运行中"
-                    ConnState.CONNECTING -> "启动中…"
-                    ConnState.ERROR -> "出错"
-                    ConnState.STOPPED -> "未启动"
+                    ConnState.CONNECTED -> stringResource(R.string.proxy_status_running)
+                    ConnState.CONNECTING -> stringResource(R.string.proxy_status_starting)
+                    ConnState.ERROR -> stringResource(R.string.proxy_status_error)
+                    ConnState.STOPPED -> stringResource(R.string.proxy_status_stopped)
                 }
                 Text(
-                    text = "代理状态：$proxyStatus" +
-                        (if (state.proxyDetail.isNotBlank()) " — ${state.proxyDetail}" else ""),
+                    text = if (state.proxyDetail.isNotBlank()) {
+                        stringResource(R.string.proxy_status_line_detail, proxyStatus, state.proxyDetail)
+                    } else {
+                        stringResource(R.string.proxy_status_line, proxyStatus)
+                    },
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     color = HcColors.Ink800.copy(alpha = 0.85f),
@@ -514,11 +525,40 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     ),
                 ) {
                     Text(
-                        text = if (proxyRunning) "停止代理" else "启动代理",
+                        text = stringResource(if (proxyRunning) R.string.btn_proxy_stop else R.string.btn_proxy_start),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // ---- 语言卡片 ----
+            HcCard {
+                CardTitle(text = stringResource(R.string.language_title))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.language_hint),
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = HcColors.Ink800.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(10.dp))
+                LanguageSelector(
+                    selected = languageTag,
+                    onSelect = { tag ->
+                        if (tag != languageTag) {
+                            AppLocale.setLanguage(context, tag)
+                            languageTag = tag
+                            // Android 13+ 由系统 per-app locale 触发重建；
+                            // 旧版本手动重建 Activity，让 attachBaseContext 重新套用语言。
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                activity?.recreate()
+                            }
+                        }
+                    },
+                )
             }
 
             Spacer(Modifier.height(14.dp))

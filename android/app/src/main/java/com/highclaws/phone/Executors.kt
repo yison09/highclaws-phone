@@ -153,13 +153,13 @@ object Dispatcher {
         val executor = AutoExecutor.resolve(backend)
         if (executor == null) {
             val msg = when (backend) {
-                ControlBackend.ROOT -> "root 不可用：未检测到可用的 su"
-                ControlBackend.SHIZUKU -> "Shizuku 不可用：服务未运行或未授予权限"
-                ControlBackend.ACCESSIBILITY -> "无障碍服务未启用或未连接"
-                ControlBackend.AUTO -> "没有可用的控制档位（Root / Shizuku / 无障碍均不可用）"
+                ControlBackend.ROOT -> NodeController.str(R.string.exec_error_root_unavailable)
+                ControlBackend.SHIZUKU -> NodeController.str(R.string.exec_error_shizuku_unavailable)
+                ControlBackend.ACCESSIBILITY -> NodeController.str(R.string.exec_error_accessibility_unavailable)
+                ControlBackend.AUTO -> NodeController.str(R.string.exec_error_no_backend)
             }
             NodeController.setActiveBackend("")
-            NodeController.log("执行失败（无可用档位）：$cmd")
+            NodeController.log("Exec failed (no usable backend): $cmd")
             return CmdResult(ByteArray(0), msg + "\n", 127)
         }
         NodeController.setActiveBackend(executor.name)
@@ -454,7 +454,7 @@ object ShizukuExecutor : HcExecutor {
         val sh = ensureShell(BIND_WAIT_MS)
             ?: return CmdResult(
                 ByteArray(0),
-                "Shizuku 用户服务未连接（请确认 Shizuku 正在运行且已授予权限）\n",
+                NodeController.str(R.string.exec_error_shizuku_user_service),
                 125,
             )
 
@@ -512,7 +512,11 @@ object AccessibilityExecutor : HcExecutor {
 
     override fun exec(cmd: String, timeoutMs: Long): CmdResult {
         val svc = PhoneAccessibilityService.instance
-            ?: return CmdResult(ByteArray(0), "无障碍服务未启用或未连接\n", 127)
+            ?: return CmdResult(
+                ByteArray(0),
+                NodeController.str(R.string.exec_error_accessibility_unavailable) + "\n",
+                127,
+            )
         val trimmed = cmd.trim()
         if (trimmed.isEmpty()) return fail(1, "empty command")
         val timeout = if (trimmed.startsWith("screencap")) {
@@ -548,8 +552,7 @@ object AccessibilityExecutor : HcExecutor {
             "dumpsys" -> handleDumpsys(svc, tokens)
             else -> fail(
                 127,
-                "无障碍后端不支持该命令: ${tokens[0]}\n" +
-                    "支持: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window",
+                NodeController.str(R.string.exec_error_accessibility_unsupported, tokens[0]),
             )
         }
     }

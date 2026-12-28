@@ -1,5 +1,6 @@
 package com.highclaws.phone
 
+import android.content.Context
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -13,6 +14,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        // Apply the in-app language (Android 12 and below; on 13+ the platform
+        // per-app locale is also set via LocaleManager, see AppLocale).
+        Prefs.init(newBase)
+        super.attachBaseContext(AppLocale.localize(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
