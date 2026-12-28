@@ -13,9 +13,10 @@
 - **Safe Connect 设备端**：内置 VLESS + Reality 隧道客户端 + SSH 反向转发，与 `hc safe-expose` 同协议
 - **三档控制通道**：Root（`su`）→ Shizuku（ADB 级 uid 2000）→ 无障碍服务，自动/手动选择
 - **App 内 SSH 服务端**：沙盒直接 `ssh -p <端口> user@localhost 'screencap -p'`，不需要在手机上跑 Termux
+- **出网代理（`hc-proxy`）**：内置 WireGuard 客户端 + SOCKS5（`10.8.255.254:1080`），手机即可充当沙盒浏览器的出口代理（与 `hc proxy` / `hc-proxy serve` 同协议），客户端密钥对由 App 生成
 - **无障碍翻译层**：把 `input tap/swipe/text`、`screencap -p`、`uiautomator dump`、`am start`、`pm list packages`、`dumpsys window` 等命令翻译成无障碍 API（支持中文输入）
 - **常驻前台服务**：`specialUse` 前台服务 + WakeLock + 开机自启，断线自动重连
-- **小巧**：release APK ≈ 6.7 MB（R8 + 资源收缩 + Go `-s -w` + 字体子集，仅 arm64）
+- **小巧**：release APK ≈ 7.8 MB（R8 + 资源收缩 + Go `-s -w` + 字体子集，仅 arm64）
 - **界面**：Jetpack Compose，HighClaws 官网风格（天蓝渐变 + 橙色强调 + Inter 字体）
 
 ## 工作原理
@@ -62,6 +63,20 @@ HighClaws 沙盒                      手机 App
    ```sh
    sshpass -p '<密码>' ssh -o PubkeyAuthentication=no -p <PORT> highclaws@localhost 'screencap -p > /tmp/s.png'
    ```
+
+### 出网代理（让沙盒浏览器经手机出网）
+
+1. 在 HighClaws 控制台 → 沙盒 → 浏览器出口代理（Egress Proxy）里记下「服务端 WireGuard 端点」（`ip:port`）和「服务端 WireGuard 公钥」；或者用 CLI：
+   ```sh
+   hc sandbox inspect <sandbox-id>   # provision.ProvisionProxy_result.upstream_ip + mapped_ports.wireguard
+   hc sandbox egress get <host>      # wg_local_public_key
+   ```
+2. 在 App 的「出网代理（SOCKS5）」卡片里填 **Server WireGuard Endpoint**、**Sandbox WireGuard Public Key**，
+   **Preshared Key** 按需填写（可留空），点「启动代理」；首次启动会自动生成客户端密钥对。
+3. 卡片里出现 **Client WireGuard Public Key** → 点「复制公钥」，填回网页的「客户端 WireGuard 公钥」并打开「出口代理开关」
+   （或 `hc sandbox egress set <host> on --public-key <客户端公钥>`；要 psk 再加 `--preshared-key`，会提示输入）。
+   连接（`hc sandbox egress get <host>` 里 `healthy` 为 true）和开关（`--switch-status` 里 `enabled` 为 true）两样都开才会生效。
+4. 卡片状态变成「运行中」后，沙盒里走 `10.8.255.254:1080` SOCKS5 的流量就会从手机自身的网络出去。
 
 ## 控制通道
 
@@ -122,10 +137,12 @@ scripts/    构建脚本（Windows）与 APK 体积度量脚本
 - 连接期间持有 PARTIAL_WAKE_LOCK，息屏待机大约 1–3%/小时
 - 只支持粘贴/导入 endpoint，没有内置 HighClaws 账号登录
 - `input text` 在 Shizuku/Root 通道不支持中文，无障碍通道支持
+- 出网代理跑在 App 进程里（未托管进前台服务），App 被杀或手机重启后需要重新点「启动代理」
 
 ## 协议与致谢
 
 - 隧道与反向 SSH 协议来自 [highclaws-com/cli](https://github.com/highclaws-com/cli)（MIT），VLESS/Reality 传输使用 [sing-box](https://github.com/SagerNet/sing-box)（GPL-3.0）
+- 出网代理（`hc-proxy`）来自 cli 的 `proxy-helper`，使用 [wireguard-go](https://github.com/WireGuard/wireguard-go)（MIT）与 [go-socks5](https://github.com/armon/go-socks5)（MIT）
 - Shizuku 集成使用 [Shizuku-API](https://github.com/RikkaApps/Shizuku-API)（MIT）
 - 界面配色与字体参考 HighClaws 官网，Inter 字体（SIL OFL 1.1）
 
