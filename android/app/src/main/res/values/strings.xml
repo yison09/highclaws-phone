@@ -1,63 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 通用 -->
     <string name="app_name">HighClaws Phone</string>
-    <string name="brand_subtitle">让沙盒远程控制这台手机</string>
+    <string name="brand_subtitle">Let the sandbox control this phone remotely</string>
 
     <!-- 连接卡片 -->
-    <string name="section_connect">连接配置</string>
-    <string name="placeholder_endpoint">粘贴 Base64 端点字符串</string>
-    <string name="placeholder_password">沙盒 SSH 登录本机用的密码</string>
-    <string name="password_show">显示</string>
-    <string name="password_hide">隐藏</string>
-    <string name="endpoint_label">Endpoint（Base64 端点字符串）</string>
-    <string name="password_label">密码</string>
-    <string name="backend_label">控制档位</string>
-    <string name="backend_auto">自动</string>
+    <string name="section_connect">Connection</string>
+    <string name="placeholder_endpoint">Paste the Base64 endpoint string</string>
+    <string name="placeholder_password">Password the sandbox uses to SSH into this phone</string>
+    <string name="password_show">Show</string>
+    <string name="password_hide">Hide</string>
+    <string name="endpoint_label">Endpoint (Base64 endpoint string)</string>
+    <string name="password_label">Password</string>
+    <string name="backend_label">Control backend</string>
+    <string name="backend_auto">Auto</string>
     <string name="backend_root">ROOT</string>
     <string name="backend_shizuku">SHIZUKU</string>
-    <string name="backend_accessibility">无障碍</string>
-    <string name="btn_connect">连接</string>
-    <string name="btn_connecting">连接中…</string>
-    <string name="btn_disconnect">断开连接</string>
-    <string name="endpoint_missing">请先填写 Endpoint</string>
-    <string name="keep_screen_on_title">连接期间保持屏幕常亮</string>
-    <string name="keep_screen_on_hint">连接时保持屏幕点亮，断开后恢复系统超时</string>
+    <string name="backend_accessibility">Accessibility</string>
+    <string name="btn_paste">Paste</string>
+    <string name="endpoint_chars_entered">%1$d characters entered</string>
+    <string name="import_url_label">Import from link (optional)</string>
+    <string name="btn_import">Import</string>
+    <string name="btn_connect">Connect</string>
+    <string name="btn_connecting">Connecting…</string>
+    <string name="btn_disconnect">Disconnect</string>
+    <string name="endpoint_missing">Please enter the endpoint first</string>
+    <string name="keep_screen_on_title">Keep screen on while connected</string>
+    <string name="keep_screen_on_hint">Keep the screen awake during a connection; the system timeout is restored afterwards</string>
 
     <!-- 能力状态卡片 -->
-    <string name="capability_title">控制能力</string>
+    <string name="capability_title">Control capabilities</string>
     <string name="cap_root">Root</string>
-    <string name="cap_root_hint">以 su 直接执行 shell 命令</string>
+    <string name="cap_root_hint">Run shell commands directly through su</string>
     <string name="cap_shizuku">Shizuku</string>
-    <string name="cap_shizuku_hint">借用 ADB 权限执行 shell 命令</string>
-    <string name="cap_accessibility">无障碍</string>
-    <string name="cap_accessibility_hint">读取界面并模拟点击操作</string>
-    <string name="cap_available">可用</string>
-    <string name="cap_unavailable">不可用</string>
-    <string name="btn_grant_shizuku">授权</string>
-    <string name="btn_open_accessibility">去开启</string>
+    <string name="cap_shizuku_hint">Run shell commands with borrowed ADB privileges</string>
+    <string name="cap_accessibility">Accessibility</string>
+    <string name="cap_accessibility_hint">Read the UI and simulate taps</string>
+    <string name="cap_available">Available</string>
+    <string name="cap_unavailable">Unavailable</string>
+    <string name="btn_grant_shizuku">Grant</string>
+    <string name="btn_open_accessibility">Open settings</string>
 
     <!-- 档位说明 -->
-    <string name="backend_desc_auto">自动挑选可用通道：Root → Shizuku → 无障碍</string>
-    <string name="backend_desc_root">以 su 直接执行 shell 命令</string>
-    <string name="backend_desc_shizuku">通过 Shizuku 借用 ADB 权限执行命令</string>
-    <string name="backend_desc_accessibility">通过无障碍服务读取界面并模拟点击</string>
+    <string name="backend_desc_auto">Pick the first available channel: Root → Shizuku → Accessibility</string>
+    <string name="backend_desc_root">Run shell commands directly through su</string>
+    <string name="backend_desc_shizuku">Run commands through Shizuku with borrowed ADB privileges</string>
+    <string name="backend_desc_accessibility">Read the UI and simulate taps through the accessibility service</string>
 
     <!-- 状态行 -->
-    <string name="status_title">连接状态</string>
-    <string name="status_active_backend">当前通道</string>
+    <string name="status_title">Connection status</string>
+    <string name="status_active_backend">Active channel</string>
     <string name="status_backend_none">—</string>
-    <string name="detail_stopped">等待连接：填好端点与密码后点击「连接」。</string>
-    <string name="detail_connecting">正在与沙盒建立隧道，请稍候…</string>
-    <string name="detail_connected">隧道已建立，沙盒现在可以通过 SSH 控制这台手机。</string>
-    <string name="detail_error">连接失败，请检查端点、密码与网络后重试。</string>
-    <string name="status_stopped">未连接</string>
-    <string name="status_connecting">连接中</string>
-    <string name="status_connected">已连接</string>
-    <string name="status_error">出错</string>
+    <string name="detail_stopped">Waiting: fill in the endpoint and password, then tap Connect.</string>
+    <string name="detail_connecting">Establishing the tunnel with the sandbox, please wait…</string>
+    <string name="detail_connected">Tunnel established. The sandbox can now control this phone over SSH.</string>
+    <string name="detail_error">Connection failed. Check the endpoint, password and network, then retry.</string>
+    <string name="detail_starting_tunnel">Starting tunnel…</string>
+    <string name="detail_start_service_failed">Failed to start service: %1$s</string>
+    <string name="status_stopped">Not connected</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_error">Error</string>
+
+    <!-- 出网代理卡片 -->
+    <string name="section_egress_proxy">Egress proxy (SOCKS5)</string>
+    <string name="egress_proxy_desc">Route the sandbox browser traffic out through this phone network. Fill in the two fields below and start the proxy, then paste the client public key into the web console.</string>
+    <string name="proxy_endpoint_label">Server WireGuard Endpoint</string>
+    <string name="placeholder_proxy_endpoint">host:port</string>
+    <string name="proxy_server_key_label">Sandbox WireGuard Public Key</string>
+    <string name="proxy_preshared_key_label">WireGuard Preshared Key (optional)</string>
+    <string name="proxy_client_key_title">Client WireGuard Public Key</string>
+    <string name="btn_copy_public_key">Copy public key</string>
+    <string name="proxy_status_running">Running</string>
+    <string name="proxy_status_starting">Starting…</string>
+    <string name="proxy_status_error">Error</string>
+    <string name="proxy_status_stopped">Not started</string>
+    <string name="proxy_status_line">Proxy status: %1$s</string>
+    <string name="proxy_status_line_detail">Proxy status: %1$s — %2$s</string>
+    <string name="btn_proxy_start">Start proxy</string>
+    <string name="btn_proxy_stop">Stop proxy</string>
+    <string name="proxy_error_missing_fields">Fill in Server WireGuard Endpoint and Sandbox WireGuard Public Key first</string>
+    <string name="proxy_error_keygen_failed">Failed to generate WireGuard key</string>
+    <string name="proxy_detail_starting">Starting WireGuard egress proxy…</string>
 
     <!-- 日志卡片 -->
-    <string name="logs_card_title">运行日志</string>
-    <string name="logs_count">%1$d 条</string>
-    <string name="btn_clear_logs">清空</string>
-    <string name="logs_empty">暂无日志</string>
+    <string name="logs_card_title">Logs</string>
+    <string name="logs_count">%1$d lines</string>
+    <string name="btn_clear_logs">Clear</string>
+    <string name="logs_empty">No logs yet</string>
+
+    <!-- 语言切换 -->
+    <string name="language_title">Language</string>
+    <string name="language_hint">Applies immediately to the app interface; runtime logs stay in English.</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_english">English</string>
+    <string name="language_chinese">简体中文</string>
+
+    <!-- 前台通知 -->
+    <string name="notif_channel_desc">HighClaws Phone tunnel service status</string>
+    <string name="notif_status_stopped">Stopped</string>
+    <string name="notif_status_connecting">Connecting…</string>
+    <string name="notif_status_connected">Connected</string>
+    <string name="notif_status_connected_detail">Connected · %1$s</string>
+    <string name="notif_status_error">Connection error</string>
+    <string name="notif_status_error_detail">Error: %1$s</string>
+    <string name="notif_action_disconnect">Disconnect</string>
+
+    <!-- 远端命令执行错误 -->
+    <string name="exec_error_root_unavailable">root unavailable: no usable su detected</string>
+    <string name="exec_error_shizuku_unavailable">Shizuku unavailable: service is not running or permission was not granted</string>
+    <string name="exec_error_accessibility_unavailable">Accessibility service is not enabled or not connected</string>
+    <string name="exec_error_no_backend">No usable control backend (Root / Shizuku / Accessibility are all unavailable)</string>
+    <string name="exec_error_shizuku_user_service">Shizuku user service is not connected (make sure Shizuku is running and permission is granted)
+</string>
+    <string name="exec_error_accessibility_unsupported">Command not supported by the accessibility backend: %1$s
+Supported: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window</string>
 </resources>

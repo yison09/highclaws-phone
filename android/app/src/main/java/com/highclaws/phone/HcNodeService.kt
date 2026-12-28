@@ -63,7 +63,7 @@ class HcNodeService : Service() {
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(NodeController.state.value), type)
         } catch (t: Throwable) {
-            NodeController.log("启动前台通知失败：${t.message ?: t.javaClass.simpleName}")
+            NodeController.log("Failed to start foreground notification: ${t.message ?: t.javaClass.simpleName}")
             stopSelf()
             return
         }
@@ -94,7 +94,7 @@ class HcNodeService : Service() {
         try {
             GoBridge.stop()
         } catch (t: Throwable) {
-            NodeController.log("停止隧道失败：${t.message ?: t.javaClass.simpleName}")
+            NodeController.log("Failed to stop tunnel: ${t.message ?: t.javaClass.simpleName}")
         }
         scope.cancel()
         try {
@@ -117,7 +117,7 @@ class HcNodeService : Service() {
         if (started) return
         started = true
         val config = GoBridge.config(Prefs.endpoint, Prefs.password, Prefs.publicKey)
-        NodeController.log("节点服务启动")
+        NodeController.log("Node service starting")
         scope.launch {
             try {
                 GoBridge.start(config, ExecutorBridge, StatusCallback)
@@ -140,25 +140,37 @@ class HcNodeService : Service() {
     private fun createChannel() {
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(CHANNEL_ID, "HighClaws Phone", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "HighClaws Phone 隧道服务状态"
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                AppLocale.str(this, R.string.app_name),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            channel.description = AppLocale.str(this, R.string.notif_channel_desc)
             channel.setShowBadge(false)
             nm.createNotificationChannel(channel)
         } catch (t: Throwable) {
-            NodeController.log("创建通知渠道失败：${t.message ?: t.javaClass.simpleName}")
+            NodeController.log("Failed to create notification channel: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 
     private fun buildNotification(state: UiState): Notification {
         val statusText = when (state.conn) {
-            ConnState.STOPPED -> "已停止"
-            ConnState.CONNECTING -> "连接中…"
-            ConnState.CONNECTED -> if (state.detail.isNotBlank()) "已连接 · ${state.detail}" else "已连接"
-            ConnState.ERROR -> if (state.detail.isNotBlank()) "错误：${state.detail}" else "连接错误"
+            ConnState.STOPPED -> AppLocale.str(this, R.string.notif_status_stopped)
+            ConnState.CONNECTING -> AppLocale.str(this, R.string.notif_status_connecting)
+            ConnState.CONNECTED -> if (state.detail.isNotBlank()) {
+                AppLocale.str(this, R.string.notif_status_connected_detail, state.detail)
+            } else {
+                AppLocale.str(this, R.string.notif_status_connected)
+            }
+            ConnState.ERROR -> if (state.detail.isNotBlank()) {
+                AppLocale.str(this, R.string.notif_status_error_detail, state.detail)
+            } else {
+                AppLocale.str(this, R.string.notif_status_error)
+            }
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_logo)
-            .setContentTitle("HighClaws Phone")
+            .setContentTitle(AppLocale.str(this, R.string.app_name))
             .setContentText(statusText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -184,7 +196,11 @@ class HcNodeService : Service() {
             disconnectIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开", disconnectPi)
+        builder.addAction(
+            android.R.drawable.ic_menu_close_clear_cancel,
+            AppLocale.str(this, R.string.notif_action_disconnect),
+            disconnectPi,
+        )
         return builder.build()
     }
 
@@ -215,7 +231,7 @@ class HcNodeService : Service() {
             wl.acquire()
             wakeLock = wl
         } catch (t: Throwable) {
-            NodeController.log("获取 WakeLock 失败：${t.message ?: t.javaClass.simpleName}")
+            NodeController.log("Failed to acquire wake lock: ${t.message ?: t.javaClass.simpleName}")
         }
     }
 }

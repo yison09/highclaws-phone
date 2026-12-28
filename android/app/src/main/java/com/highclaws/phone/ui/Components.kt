@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.highclaws.phone.AppLocale
 import com.highclaws.phone.ConnState
 import com.highclaws.phone.ControlBackend
 import com.highclaws.phone.R
@@ -399,6 +400,52 @@ fun LogCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+// ---------- 语言选择 ----------
+
+/** 语言选择：跟随系统 / English / 简体中文（与档位分段按钮同样的胶囊样式）。 */
+@Composable
+fun LanguageSelector(
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppLocale.choices.forEach { tag ->
+            val label = when (tag) {
+                AppLocale.TAG_SYSTEM -> stringResource(R.string.language_system)
+                AppLocale.TAG_EN -> stringResource(R.string.language_english)
+                AppLocale.TAG_ZH_CN -> stringResource(R.string.language_chinese)
+                else -> tag
+            }
+            val isSelected = tag == selected
+            val shape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (isSelected) HcColors.Orange500 else HcColors.Sky100)
+                    .clickable { onSelect(tag) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = if (isSelected) Color.White else HcColors.Ink800,
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                )
             }
         }
     }

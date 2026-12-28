@@ -20,12 +20,13 @@ object Prefs {
     private const val KEY_PROXY_CLIENT_KEY = "proxy_client_key"
     private const val KEY_AUTO_CONNECT = "auto_connect"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_LANGUAGE = "language"
 
     @Volatile
     private var appContext: Context? = null
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        appContext = context.applicationContext ?: context
     }
 
     private fun prefs(): SharedPreferences? {
@@ -114,5 +115,15 @@ object Prefs {
         get() = prefs()?.getBoolean(KEY_KEEP_SCREEN_ON, true) ?: true
         set(value) {
             prefs()?.edit()?.putBoolean(KEY_KEEP_SCREEN_ON, value)?.apply()
+        }
+
+    /**
+     * UI language tag: "" = follow system, "en", "zh-CN".
+     * Mirrors the Android 13+ per-app locale (see AppLocale).
+     */
+    var language: String
+        get() = prefs()?.getString(KEY_LANGUAGE, "") ?: ""
+        set(value) {
+            prefs()?.edit()?.putString(KEY_LANGUAGE, value)?.apply()
         }
 }
