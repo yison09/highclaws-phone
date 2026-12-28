@@ -70,6 +70,13 @@ func (l *statusLog) wait(t *testing.T, want string, timeout time.Duration) strin
 	}
 }
 
+// snapshot returns the status events seen so far.
+func (l *statusLog) snapshot() []statusEvent {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]statusEvent(nil), l.events...)
+}
+
 type testKeypair struct {
 	PrivateKey string
 	PublicKey  string
@@ -356,22 +363,33 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 		t.Fatalf("set peer endpoint: %v", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	conn, err := server.net.DialContext(ctx, "tcp", "10.8.255.254:1080")
+	// The proxy device sends a persistent keepalive as soon as it comes up
+	// (persistent_keepalive_interval=25), which is what initiates the WireGuard
+	// handshake with this server peer (the server learns the client's UDP
+	// endpoint from that initiation, so the IpcSet above is only a fallback).
+	//
+	// The server side must NOT initiate a handshake of its own: when both peers
+	// initiate at the same time the crossed initiations collide inside
+	// WireGuard-go ("Received invalid response message"), the server keeps
+	// hearing nothing and only retries 15 seconds later. That race made this
+	// test hang on CI runners (it dialed TCP right away, which triggered a
+	// server-initiated handshake at the same moment as the client's keepalive).
+	//
+	// So wait here until the handshake is done; "connected" is only reported
+	// after a real handshake, never when the listener is created.
+	status.wait(t, stateConnected, 20*time.Second)
+
+	conn, err := dialThroughWireGuard(server.net, "tcp", "10.8.255.254:1080", 15*time.Second)
 	if err != nil {
 		t.Logf("server WireGuard state:\n%s", ipcDump(server.dev))
 		t.Logf("client WireGuard state:\n%s", ipcDump(proxy.dev))
+		t.Logf("proxy status events: %v", status.snapshot())
 		t.Fatalf("dial SOCKS5 listener through WireGuard: %v", err)
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
 		t.Fatalf("set deadline: %v", err)
 	}
-
-	// The dial above triggers the WireGuard handshake; "connected" must only
-	// appear now, not when the listener was created.
-	status.wait(t, stateConnected, 5*time.Second)
 
 	socks5Connect(t, conn, "127.0.0.1", echoPort)
 	payload := "ping through hc-proxy"
@@ -384,6 +402,29 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 	}
 	if string(got) != payload {
 		t.Fatalf("echo = %q, want %q", got, payload)
+	}
+}
+
+// dialThroughWireGuard dials addr through a netstack WireGuard device. Each
+// attempt has its own short timeout and the whole call is retried until
+// overall times out: the first TCP segment through a freshly handshaken tunnel
+// can still occasionally be dropped on slow CI runners, which hung the old
+// single dial for its full 15s deadline.
+func dialThroughWireGuard(network *netstack.Net, networkName, addr string, timeout time.Duration) (net.Conn, error) {
+	deadline := time.Now().Add(timeout)
+	var lastErr error
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		conn, err := network.DialContext(ctx, networkName, addr)
+		cancel()
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("after %d attempts: %w", attempt, lastErr)
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 }
 
