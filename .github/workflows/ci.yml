@@ -1,0 +1,43 @@
+name: CI
+
+# Go checks for pull requests and main. This workflow never builds or
+# publishes a release; APKs are produced only by release.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.12"
+          cache-dependency-path: node/go.sum
+
+      - name: go mod tidy check
+        working-directory: node
+        run: go mod tidy -diff
+
+      - name: go vet
+        working-directory: node
+        run: go vet -tags with_utls ./...
+
+      - name: go build
+        working-directory: node
+        run: go build -tags with_utls ./...
+
+      - name: go test
+        working-directory: node
+        run: go test -count=1 -timeout 300s ./...

@@ -36,6 +36,9 @@ data class UiState(
     val endpoint: String = "",
     val password: String = "",
     val keepScreenOn: Boolean = true,
+    // Command policy / accessibility consent (both off by default)
+    val allowArbitraryShell: Boolean = false,
+    val accessibilityConsent: Boolean = false,
     // WireGuard egress proxy (hc-proxy serve)
     val proxyConn: ConnState = ConnState.STOPPED,
     val proxyDetail: String = "",
@@ -76,6 +79,8 @@ object NodeController {
                     password = Prefs.password,
                     backend = backend,
                     keepScreenOn = Prefs.keepScreenOn,
+                    allowArbitraryShell = Prefs.allowArbitraryShell,
+                    accessibilityConsent = Prefs.accessibilityConsent,
                     proxyEndpoint = Prefs.proxyEndpoint,
                     proxyServerPublicKey = Prefs.proxyServerPublicKey,
                     proxyPresharedKey = Prefs.proxyPresharedKey,
@@ -140,6 +145,8 @@ object NodeController {
         _state.update { it.copy(accessibilityReady = ready) }
     }
 
+    fun isTunnelConnected(): Boolean = _state.value.conn == ConnState.CONNECTED
+
     fun saveConfig(endpoint: String, password: String, backend: ControlBackend) {
         val ep = endpoint.filterNot { it.isWhitespace() }
         Prefs.endpoint = ep
@@ -159,6 +166,20 @@ object NodeController {
     fun setKeepScreenOn(enabled: Boolean) {
         Prefs.keepScreenOn = enabled
         _state.update { it.copy(keepScreenOn = enabled) }
+    }
+
+    /** Toggle the "Allow arbitrary shell" override of the command policy. */
+    fun setAllowArbitraryShell(enabled: Boolean) {
+        Prefs.allowArbitraryShell = enabled
+        _state.update { it.copy(allowArbitraryShell = enabled) }
+        log(if (enabled) "Arbitrary shell enabled (command policy bypassed)" else "Arbitrary shell disabled (command policy enforced)")
+    }
+
+    /** Toggle user consent for the accessibility backend (screen access). */
+    fun setAccessibilityConsent(enabled: Boolean) {
+        Prefs.accessibilityConsent = enabled
+        _state.update { it.copy(accessibilityConsent = enabled) }
+        log(if (enabled) "Accessibility backend enabled by user" else "Accessibility backend disabled by user")
     }
 
     fun connect(context: Context) {
@@ -188,7 +209,10 @@ object NodeController {
         }
         log("Connect requested")
         try {
-            ContextCompat.startForegroundService(app, Intent(app, HcNodeService::class.java))
+            ContextCompat.startForegroundService(
+                app,
+                Intent(app, HcNodeService::class.java).setAction(HcNodeService.ACTION_CONNECT),
+            )
         } catch (t: Throwable) {
             val msg = t.message ?: t.javaClass.simpleName
             _state.update {
@@ -204,6 +228,8 @@ object NodeController {
         Prefs.autoConnect = false
         log("Disconnecting")
         _state.update { it.copy(conn = ConnState.STOPPED, detail = "", activeBackend = "") }
+        // The egress proxy never outlives the tunnel.
+        beginProxyStop()
         try {
             app.stopService(Intent(app, HcNodeService::class.java))
         } catch (t: Throwable) {
@@ -254,6 +280,12 @@ object NodeController {
     // WireGuard egress proxy (hc-proxy serve)
     // ---------------------------------------------------------------------
 
+    private val proxyLock = Any()
+
+    /** Incremented on every start/stop request; stale completions are dropped. */
+    @Volatile
+    private var proxyGen = 0L
+
     /** Saves the proxy form fields (keys and endpoint); persisted across restarts. */
     fun saveProxyConfig(endpoint: String, serverPublicKey: String, presharedKey: String) {
         val ep = endpoint.filterNot { it.isWhitespace() }
@@ -290,6 +322,11 @@ object NodeController {
         }
     }
 
+    /**
+     * Validates the proxy form, marks the state as starting and asks
+     * [HcNodeService] to run the proxy in the foreground service (so it gets a
+     * persistent notification and the PARTIAL_WAKE_LOCK).
+     */
     fun startProxy(context: Context) {
         val app = context.applicationContext
         appContext = app
@@ -321,37 +358,102 @@ object NodeController {
             it.copy(proxyConn = ConnState.CONNECTING, proxyDetail = str(R.string.proxy_detail_starting))
         }
         log("Starting egress proxy")
-        val cfg = _state.value
+        try {
+            ContextCompat.startForegroundService(
+                app,
+                Intent(app, HcNodeService::class.java).setAction(HcNodeService.ACTION_START_PROXY),
+            )
+        } catch (t: Throwable) {
+            val msg = t.message ?: t.javaClass.simpleName
+            _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = msg) }
+            log("Failed to start proxy service: $msg")
+        }
+    }
+
+    /** Called by [HcNodeService] when ACTION_START_PROXY arrives. */
+    internal fun launchProxyStart() {
+        val gen = synchronized(proxyLock) { ++proxyGen }
         scope.launch {
             try {
+                val cfg = _state.value
                 val config = GoBridge.proxyConfig(
                     cfg.proxyEndpoint,
                     cfg.proxyServerPublicKey,
                     cfg.proxyPresharedKey,
                     Prefs.proxyPrivateKey,
                 )
+                if (synchronized(proxyLock) { proxyGen != gen }) return@launch
                 GoBridge.startProxy(config)
+                // A stop that raced with the Go call must win.
+                if (synchronized(proxyLock) { proxyGen != gen }) {
+                    GoBridge.stopProxy()
+                }
             } catch (t: Throwable) {
                 val msg = t.message ?: t.javaClass.simpleName
-                _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = msg) }
-                log("Failed to start proxy: $msg")
+                if (synchronized(proxyLock) { proxyGen == gen }) {
+                    _state.update { it.copy(proxyConn = ConnState.ERROR, proxyDetail = msg) }
+                    log("Failed to start proxy: $msg")
+                }
             }
         }
     }
 
-    fun stopProxy() {
-        log("Stopping egress proxy")
+    /** Stops the egress proxy off the main thread; safe to call repeatedly. */
+    fun stopProxy(context: Context) {
+        val app = context.applicationContext
+        beginProxyStop()
+        if (!HcNodeService.isRunning) return
         try {
-            GoBridge.stopProxy()
+            app.startService(
+                Intent(app, HcNodeService::class.java).setAction(HcNodeService.ACTION_STOP_PROXY),
+            )
         } catch (t: Throwable) {
-            log("Failed to stop proxy: ${t.message ?: t.javaClass.simpleName}")
+            log("Failed to notify proxy service: ${t.message ?: t.javaClass.simpleName}")
         }
-        _state.update { it.copy(proxyConn = ConnState.STOPPED, proxyDetail = "") }
+    }
+
+    /**
+     * Invalidates any in-flight start request and stops the Go proxy on an IO
+     * thread. Used by stopProxy, disconnect, service onDestroy and
+     * onTaskRemoved.
+     */
+    internal fun beginProxyStop() {
+        synchronized(proxyLock) { proxyGen++ }
+        val cur = _state.value
+        if (cur.proxyConn != ConnState.STOPPED || cur.proxyDetail.isNotEmpty()) {
+            if (cur.proxyConn == ConnState.CONNECTING || cur.proxyConn == ConnState.CONNECTED) {
+                log("Stopping egress proxy")
+            }
+            _state.update { it.copy(proxyConn = ConnState.STOPPED, proxyDetail = "") }
+        }
+        scope.launch {
+            try {
+                GoBridge.stopProxy()
+            } catch (t: Throwable) {
+                log("Failed to stop proxy: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Stops the Go tunnel off the main thread (Go Stop may block up to 20s). */
+    internal fun stopTunnelAsync() {
+        scope.launch {
+            try {
+                GoBridge.stop()
+            } catch (t: Throwable) {
+                log("Failed to stop tunnel: ${t.message ?: t.javaClass.simpleName}")
+            }
+        }
     }
 
     /** Called from the Go callback thread for the egress proxy. */
     internal fun onProxyStatus(state: String, detail: String) {
-        val conn = when (state.lowercase()) {
+        val normalized = state.lowercase()
+        if (normalized == "log") {
+            if (detail.isNotBlank()) log("Proxy: $detail")
+            return
+        }
+        val conn = when (normalized) {
             "connecting" -> ConnState.CONNECTING
             "connected" -> ConnState.CONNECTED
             "disconnected" -> ConnState.STOPPED
@@ -406,7 +508,17 @@ object NodeController {
             } else {
                 it.conn
             }
-            it.copy(conn = conn, activeBackend = "")
+            val proxyConn = if (it.proxyConn == ConnState.CONNECTING || it.proxyConn == ConnState.CONNECTED) {
+                ConnState.STOPPED
+            } else {
+                it.proxyConn
+            }
+            it.copy(
+                conn = conn,
+                activeBackend = "",
+                proxyConn = proxyConn,
+                proxyDetail = if (proxyConn == ConnState.STOPPED) "" else it.proxyDetail,
+            )
         }
     }
 }

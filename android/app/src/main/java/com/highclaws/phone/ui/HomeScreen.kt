@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,9 +88,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var importUrl by rememberSaveable { mutableStateOf("") }
 
-    // 本地输入状态
-    var endpoint by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // 本地输入状态（endpoint / 密码 / 代理密钥都属于凭据，不写进 saved state）
+    var endpoint by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var backend by rememberSaveable { mutableStateOf(ControlBackend.AUTO) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var seeded by rememberSaveable { mutableStateOf(false) }
@@ -96,10 +98,15 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     // 界面语言（跟随系统 / English / 简体中文）
     var languageTag by rememberSaveable { mutableStateOf(AppLocale.currentTag(context)) }
 
-    // 出网代理（WireGuard egress proxy）输入状态
-    var proxyEndpoint by rememberSaveable { mutableStateOf("") }
-    var proxyServerKey by rememberSaveable { mutableStateOf("") }
-    var proxyPresharedKey by rememberSaveable { mutableStateOf("") }
+    // 出网代理（WireGuard egress proxy）输入状态（凭据字段不写进 saved state）
+    var proxyEndpoint by remember { mutableStateOf("") }
+    var proxyServerKey by remember { mutableStateOf("") }
+    var proxyPresharedKey by remember { mutableStateOf("") }
+    var proxyPskVisible by remember { mutableStateOf(false) }
+
+    // 风险确认弹窗
+    var showShellDialog by remember { mutableStateOf(false) }
+    var showAccessibilityDialog by remember { mutableStateOf(false) }
 
     // 首次进入时初始化控制器，并把已保存的配置回填到输入框。
     LaunchedEffect(Unit) {
@@ -323,6 +330,38 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         onCheckedChange = { NodeController.setKeepScreenOn(it) },
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.shell_allow_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HcColors.Ink800,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.shell_allow_hint),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = HcColors.Ink800.copy(alpha = 0.7f),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = state.allowArbitraryShell,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                showShellDialog = true
+                            } else {
+                                NodeController.setAllowArbitraryShell(false)
+                            }
+                        },
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = {
@@ -405,6 +444,39 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         NodeController.openAccessibilitySettings(context)
                     },
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.accessibility_consent_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = HcColors.Ink800,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.accessibility_consent_hint),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = HcColors.Ink800.copy(alpha = 0.7f),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = state.accessibilityConsent,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                showAccessibilityDialog = true
+                            } else {
+                                NodeController.setAccessibilityConsent(false)
+                            }
+                        },
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -457,10 +529,30 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text(stringResource(R.string.proxy_preshared_key_label)) },
+                    visualTransformation = if (proxyPskVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { proxyPskVisible = !proxyPskVisible }) {
+                            Text(
+                                text = stringResource(
+                                    if (proxyPskVisible) R.string.password_hide else R.string.password_show
+                                ),
+                                color = HcColors.Orange600,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                     shape = RoundedCornerShape(12.dp),
                     colors = hcFieldColors(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
                 )
                 if (state.proxyClientPublicKey.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
@@ -509,7 +601,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 Button(
                     onClick = {
                         if (proxyRunning) {
-                            NodeController.stopProxy()
+                            NodeController.stopProxy(context)
                         } else {
                             NodeController.saveProxyConfig(proxyEndpoint, proxyServerKey, proxyPresharedKey)
                             NodeController.startProxy(context)
@@ -570,6 +662,48 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             )
 
             Spacer(Modifier.height(28.dp))
+        }
+
+        if (showShellDialog) {
+            AlertDialog(
+                onDismissRequest = { showShellDialog = false },
+                title = { Text(stringResource(R.string.shell_allow_dialog_title)) },
+                text = { Text(stringResource(R.string.shell_allow_dialog_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showShellDialog = false
+                        NodeController.setAllowArbitraryShell(true)
+                    }) {
+                        Text(stringResource(R.string.btn_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showShellDialog = false }) {
+                        Text(stringResource(R.string.btn_cancel))
+                    }
+                },
+            )
+        }
+
+        if (showAccessibilityDialog) {
+            AlertDialog(
+                onDismissRequest = { showAccessibilityDialog = false },
+                title = { Text(stringResource(R.string.accessibility_consent_dialog_title)) },
+                text = { Text(stringResource(R.string.accessibility_consent_dialog_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showAccessibilityDialog = false
+                        NodeController.setAccessibilityConsent(true)
+                    }) {
+                        Text(stringResource(R.string.btn_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAccessibilityDialog = false }) {
+                        Text(stringResource(R.string.btn_cancel))
+                    }
+                },
+            )
         }
     }
 }

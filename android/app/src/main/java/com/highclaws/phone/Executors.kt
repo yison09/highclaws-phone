@@ -149,6 +149,13 @@ object Dispatcher {
     }
 
     fun exec(cmd: String): CmdResult {
+        // Default-deny command policy: applied before any backend sees the
+        // command, unless the user turned on "Allow arbitrary shell".
+        val decision = CommandPolicy.check(cmd, Prefs.allowArbitraryShell)
+        if (!decision.allowed) {
+            NodeController.log("Blocked command (${decision.reason}): $cmd")
+            return CmdResult(ByteArray(0), CommandPolicy.message(decision) + "\n", 126)
+        }
         val backend = NodeController.state.value.backend
         val executor = AutoExecutor.resolve(backend)
         if (executor == null) {
@@ -174,8 +181,9 @@ object Dispatcher {
 }
 
 // ---------------------------------------------------------------------------
-// AutoExecutor: ROOT -> SHIZUKU -> ACCESSIBILITY for AUTO; a single tier when
-// the user explicitly selected one.
+// AutoExecutor: SHIZUKU -> ACCESSIBILITY for AUTO; a single tier when the user
+// explicitly selected one. ROOT is never picked automatically: it must be
+// selected explicitly by the user because it grants unrestricted uid 0 shell.
 // ---------------------------------------------------------------------------
 
 class AutoExecutor(
@@ -202,7 +210,8 @@ class AutoExecutor(
     }
 
     companion object {
-        private val ORDER = listOf(ControlBackend.ROOT, ControlBackend.SHIZUKU, ControlBackend.ACCESSIBILITY)
+        // ROOT is intentionally absent: it is only used when selected directly.
+        private val ORDER = listOf(ControlBackend.SHIZUKU, ControlBackend.ACCESSIBILITY)
 
         fun of(b: ControlBackend): HcExecutor? = when (b) {
             ControlBackend.ROOT -> RootExecutor
@@ -214,7 +223,8 @@ class AutoExecutor(
         fun isAvailable(b: ControlBackend): Boolean = when (b) {
             ControlBackend.ROOT -> RootExecutor.isAvailable()
             ControlBackend.SHIZUKU -> ShizukuExecutor.isAvailable()
-            ControlBackend.ACCESSIBILITY -> AccessibilityExecutor.isAvailable()
+            // Accessibility also needs the explicit user consent toggle.
+            ControlBackend.ACCESSIBILITY -> Prefs.accessibilityConsent && AccessibilityExecutor.isAvailable()
             ControlBackend.AUTO -> false
         }
 
@@ -511,6 +521,20 @@ object AccessibilityExecutor : HcExecutor {
     fun isAvailable(): Boolean = PhoneAccessibilityService.instance != null
 
     override fun exec(cmd: String, timeoutMs: Long): CmdResult {
+        if (!Prefs.accessibilityConsent) {
+            return CmdResult(
+                ByteArray(0),
+                NodeController.str(R.string.exec_error_accessibility_not_allowed) + "\n",
+                126,
+            )
+        }
+        if (!NodeController.isTunnelConnected()) {
+            return CmdResult(
+                ByteArray(0),
+                NodeController.str(R.string.exec_error_accessibility_not_connected) + "\n",
+                126,
+            )
+        }
         val svc = PhoneAccessibilityService.instance
             ?: return CmdResult(
                 ByteArray(0),

@@ -42,7 +42,7 @@
     <string name="btn_open_accessibility">Open settings</string>
 
     <!-- 档位说明 -->
-    <string name="backend_desc_auto">Pick the first available channel: Root → Shizuku → Accessibility</string>
+    <string name="backend_desc_auto">Pick the first available channel: Shizuku → Accessibility (Root only when selected manually)</string>
     <string name="backend_desc_root">Run shell commands directly through su</string>
     <string name="backend_desc_shizuku">Run commands through Shizuku with borrowed ADB privileges</string>
     <string name="backend_desc_accessibility">Read the UI and simulate taps through the accessibility service</string>
@@ -111,8 +111,31 @@
     <string name="exec_error_shizuku_unavailable">Shizuku unavailable: service is not running or permission was not granted</string>
     <string name="exec_error_accessibility_unavailable">Accessibility service is not enabled or not connected</string>
     <string name="exec_error_no_backend">No usable control backend (Root / Shizuku / Accessibility are all unavailable)</string>
-    <string name="exec_error_shizuku_user_service">Shizuku user service is not connected (make sure Shizuku is running and permission is granted)
-</string>
-    <string name="exec_error_accessibility_unsupported">Command not supported by the accessibility backend: %1$s
-Supported: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window</string>
+    <string name="exec_error_shizuku_user_service">Shizuku user service is not connected (make sure Shizuku is running and permission is granted)</string>
+    <string name="exec_error_accessibility_unsupported">Command not supported by the accessibility backend: %1$s\nSupported: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window</string>
+
+    <!-- 命令策略 / 无障碍确认 / 代理通知 -->
+    <string name="shell_allow_title">Allow arbitrary shell</string>
+    <string name="shell_allow_hint">Off by default. When off, only safe commands (screen reading, taps, slides, input, screenshots, uiautomator/am/pm/dumpsys) are allowed and destructive commands are rejected.</string>
+    <string name="shell_allow_dialog_title">Allow arbitrary shell?</string>
+    <string name="shell_allow_dialog_body">The sandbox will be able to run any command on this phone through the selected backend (Root / Shizuku / Accessibility), including deleting files, changing settings and installing software. Only enable it if you fully trust the sandbox.</string>
+    <string name="accessibility_consent_title">Allow accessibility control</string>
+    <string name="accessibility_consent_hint">Off by default. When enabled, the sandbox can read the screen, take screenshots and simulate taps through the accessibility service, and only while the tunnel is connected.</string>
+    <string name="accessibility_consent_dialog_title">Enable accessibility control?</string>
+    <string name="accessibility_consent_dialog_body">While the tunnel is connected, the sandbox can read the contents of any app on screen (including text and passwords shown), take screenshots and tap or type. You can turn this off at any time.</string>
+    <string name="btn_confirm">Enable</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="command_blocked_empty">Blocked: empty command</string>
+    <string name="command_blocked_operator">Blocked: shell operators and redirection are not allowed by the command policy</string>
+    <string name="command_blocked_head">Blocked: command %1$s is not in the allowed list</string>
+    <string name="command_blocked_destructive">Blocked: potentially destructive command (%1$s)</string>
+    <string name="command_blocked_path">Blocked: protected path or location (%1$s)</string>
+    <string name="command_blocked_subcommand">Blocked: subcommand %1$s is not allowed</string>
+    <string name="command_blocked_hint">Enable Allow arbitrary shell in the app to run unrestricted commands.</string>
+    <string name="exec_error_accessibility_not_allowed">Accessibility backend is disabled: turn on Allow accessibility control in the app first</string>
+    <string name="exec_error_accessibility_not_connected">Accessibility backend is only available while the tunnel is connected</string>
+    <string name="notif_status_with_proxy">%1$s · %2$s</string>
+    <string name="notif_proxy_running">Egress proxy on</string>
+    <string name="notif_proxy_starting">Egress proxy starting…</string>
+    <string name="notif_action_stop_proxy">Stop proxy</string>
 </resources>

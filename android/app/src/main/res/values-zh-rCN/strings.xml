@@ -42,7 +42,7 @@
     <string name="btn_open_accessibility">去开启</string>
 
     <!-- 档位说明 -->
-    <string name="backend_desc_auto">自动挑选可用通道：Root → Shizuku → 无障碍</string>
+    <string name="backend_desc_auto">自动挑选可用通道：Shizuku → 无障碍（Root 需手动选择）</string>
     <string name="backend_desc_root">以 su 直接执行 shell 命令</string>
     <string name="backend_desc_shizuku">通过 Shizuku 借用 ADB 权限执行命令</string>
     <string name="backend_desc_accessibility">通过无障碍服务读取界面并模拟点击</string>
@@ -111,8 +111,31 @@
     <string name="exec_error_shizuku_unavailable">Shizuku 不可用：服务未运行或未授予权限</string>
     <string name="exec_error_accessibility_unavailable">无障碍服务未启用或未连接</string>
     <string name="exec_error_no_backend">没有可用的控制档位（Root / Shizuku / 无障碍均不可用）</string>
-    <string name="exec_error_shizuku_user_service">Shizuku 用户服务未连接（请确认 Shizuku 正在运行且已授予权限）
-</string>
-    <string name="exec_error_accessibility_unsupported">无障碍后端不支持该命令: %1$s
-支持: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window</string>
+    <string name="exec_error_shizuku_user_service">Shizuku 用户服务未连接（请确认 Shizuku 正在运行且已授予权限）</string>
+    <string name="exec_error_accessibility_unsupported">无障碍后端不支持该命令: %1$s\n支持: input tap/swipe/text/keyevent, screencap -p, uiautomator dump, am start, pm list packages, dumpsys window</string>
+
+    <!-- 命令策略 / 无障碍确认 / 代理通知 -->
+    <string name="shell_allow_title">允许任意 shell</string>
+    <string name="shell_allow_hint">默认关闭。关闭时只放行读屏、点击、滑动、输入、截图、uiautomator/am/pm/dumpsys 等正常操作，破坏性命令会被拒绝。</string>
+    <string name="shell_allow_dialog_title">允许任意 shell？</string>
+    <string name="shell_allow_dialog_body">开启后沙盒可以通过所选通道（Root / Shizuku / 无障碍）在这台手机上执行任意命令，包括删除文件、修改系统设置、安装软件。只有在完全信任沙盒时才开启。</string>
+    <string name="accessibility_consent_title">允许无障碍控制</string>
+    <string name="accessibility_consent_hint">默认关闭。开启后，沙盒可以通过无障碍服务读屏、截图、模拟点击，且仅在隧道已连接时可用。</string>
+    <string name="accessibility_consent_dialog_title">启用无障碍控制？</string>
+    <string name="accessibility_consent_dialog_body">隧道连接期间，沙盒可以读取屏幕上任意应用的内容（包括显示的文字和密码）、截图、点击或输入。你可以随时关闭此开关。</string>
+    <string name="btn_confirm">启用</string>
+    <string name="btn_cancel">取消</string>
+    <string name="command_blocked_empty">已拦截：空命令</string>
+    <string name="command_blocked_operator">已拦截：命令策略不允许 shell 操作符与重定向</string>
+    <string name="command_blocked_head">已拦截：命令 %1$s 不在允许列表中</string>
+    <string name="command_blocked_destructive">已拦截：疑似破坏性命令（%1$s）</string>
+    <string name="command_blocked_path">已拦截：受保护的路径或位置（%1$s）</string>
+    <string name="command_blocked_subcommand">已拦截：子命令 %1$s 不被允许</string>
+    <string name="command_blocked_hint">如需不受限制地执行命令，请在 App 中打开「允许任意 shell」。</string>
+    <string name="exec_error_accessibility_not_allowed">无障碍后端已禁用：请先在 App 中打开「允许无障碍控制」</string>
+    <string name="exec_error_accessibility_not_connected">无障碍后端仅在隧道已连接时可用</string>
+    <string name="notif_status_with_proxy">%1$s · %2$s</string>
+    <string name="notif_proxy_running">出网代理运行中</string>
+    <string name="notif_proxy_starting">出网代理启动中…</string>
+    <string name="notif_action_stop_proxy">停代理</string>
 </resources>

@@ -28,6 +28,8 @@
 -keep class com.highclaws.phone.IHcCallback$* { *; }
 
 # Kotlin objects handed to Go as Executor / Callback; Go invokes exec()/onStatus()
-# by name across the gomobile bridge.
+# by name across the gomobile bridge. Keep EVERY object passed to
+# hcnode.Executor / hcnode.Callback (tunnel, proxy, and any future one).
 -keep class com.highclaws.phone.ExecutorBridge { *; }
 -keep class com.highclaws.phone.StatusCallback { *; }
+-keep class com.highclaws.phone.ProxyStatusCallback { *; }
