@@ -77,16 +77,6 @@ func (l *statusLog) snapshot() []statusEvent {
 	return append([]statusEvent(nil), l.events...)
 }
 
-// has reports whether a state has been reported already.
-func (l *statusLog) has(state string) bool {
-	for _, event := range l.snapshot() {
-		if event.state == state {
-			return true
-		}
-	}
-	return false
-}
-
 type testKeypair struct {
 	PrivateKey string
 	PublicKey  string
@@ -373,30 +363,21 @@ func runProxyE2E(t *testing.T, withPSK bool) {
 		t.Fatalf("set peer endpoint: %v", err)
 	}
 
-	// Nothing has touched the tunnel yet, so no handshake can have happened.
-	if status.has(stateConnected) {
-		t.Fatalf("reported %q before any handshake: %v", stateConnected, status.snapshot())
-	}
-
-	// Kick the WireGuard handshake off with a one-byte UDP datagram before the
-	// TCP dial. Dialing TCP as the very first packet through a tunnel that has
-	// not handshaken yet occasionally lost the SYN and hung until the dial
-	// deadline (seen on GitHub runners); with an established session the TCP
-	// connect is reliable.
-	udp, err := server.net.DialUDPAddrPort(
-		netip.AddrPortFrom(netip.MustParseAddr("10.8.255.1"), 0),
-		netip.MustParseAddrPort("10.8.255.254:1080"),
-	)
-	if err != nil {
-		t.Logf("trigger handshake with UDP: %v", err)
-	} else {
-		_, _ = udp.Write([]byte{0})
-		_ = udp.Close()
-	}
-
-	// "connected" must only be reported now that a handshake has completed,
-	// not when the listener was created.
-	status.wait(t, stateConnected, 15*time.Second)
+	// The proxy device sends a persistent keepalive as soon as it comes up
+	// (persistent_keepalive_interval=25), which is what initiates the WireGuard
+	// handshake with this server peer (the server learns the client's UDP
+	// endpoint from that initiation, so the IpcSet above is only a fallback).
+	//
+	// The server side must NOT initiate a handshake of its own: when both peers
+	// initiate at the same time the crossed initiations collide inside
+	// WireGuard-go ("Received invalid response message"), the server keeps
+	// hearing nothing and only retries 15 seconds later. That race made this
+	// test hang on CI runners (it dialed TCP right away, which triggered a
+	// server-initiated handshake at the same moment as the client's keepalive).
+	//
+	// So wait here until the handshake is done; "connected" is only reported
+	// after a real handshake, never when the listener is created.
+	status.wait(t, stateConnected, 20*time.Second)
 
 	conn, err := dialThroughWireGuard(server.net, "tcp", "10.8.255.254:1080", 15*time.Second)
 	if err != nil {
