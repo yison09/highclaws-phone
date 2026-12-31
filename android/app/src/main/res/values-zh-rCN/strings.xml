@@ -138,4 +138,26 @@
     <string name="notif_proxy_running">出网代理运行中</string>
     <string name="notif_proxy_starting">出网代理启动中…</string>
     <string name="notif_action_stop_proxy">停代理</string>
+
+    <string name="home_settings">设置</string>
+    <string name="home_remote">远程控制</string>
+    <string name="home_backend">控制档位  ·  %1$s</string>
+    <string name="home_mode">控制档位</string>
+    <string name="home_quick">快捷开关</string>
+    <string name="home_device">设备与应用</string>
+    <string name="home_access">权限管理</string>
+    <string name="home_ready">%1$s 可用</string>
+    <string name="home_language">界面语言</string>
+    <string name="home_proxy">出网代理</string>
+    <string name="home_awake">保持亮屏</string>
+    <string name="home_on">已开启</string>
+    <string name="home_off">已关闭</string>
+    <string name="home_back">返回</string>
+    <string name="home_save">保存</string>
+    <string name="home_save_connect">保存并连接</string>
+    <string name="home_next">修改端点和密码后，下次连接生效。</string>
+    <string name="home_import_failed">导入失败，请检查链接后重试。</string>
+    <string name="home_importing">导入中…</string>
+    <string name="home_mode_hint">所选档位从下一条命令开始生效。</string>
+    <string name="home_proxy_save">保存代理配置</string>
 </resources>

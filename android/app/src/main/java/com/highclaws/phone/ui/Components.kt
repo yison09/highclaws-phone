@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -111,7 +112,7 @@ fun RowDivider(modifier: Modifier = Modifier) {
 // ---------- 控制档位分段按钮 ----------
 
 @Composable
-private fun backendLabel(backend: ControlBackend): String = when (backend) {
+internal fun backendLabel(backend: ControlBackend): String = when (backend) {
     ControlBackend.AUTO -> stringResource(R.string.backend_auto)
     ControlBackend.ROOT -> stringResource(R.string.backend_root)
     ControlBackend.SHIZUKU -> stringResource(R.string.backend_shizuku)
@@ -147,7 +148,7 @@ fun BackendSelector(
             Box(
                 modifier = Modifier
                     .clip(shape)
-                    .background(if (isSelected) HcColors.Orange500 else HcColors.Sky100)
+                    .background(if (isSelected) ActionOrange else HcColors.Sky100)
                     .clickable { onSelect(item) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -356,7 +357,7 @@ fun LogCard(
             Spacer(Modifier.width(4.dp))
             TextButton(
                 onClick = onClear,
-                modifier = Modifier.height(30.dp),
+                modifier = Modifier.heightIn(min = 40.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = HcColors.Orange600),
             ) {
@@ -434,7 +435,7 @@ fun LanguageSelector(
             Box(
                 modifier = Modifier
                     .clip(shape)
-                    .background(if (isSelected) HcColors.Orange500 else HcColors.Sky100)
+                    .background(if (isSelected) ActionOrange else HcColors.Sky100)
                     .clickable { onSelect(tag) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,

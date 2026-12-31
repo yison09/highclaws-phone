@@ -56,7 +56,7 @@ HighClaws 沙盒                      手机 App
    ```sh
    hc sandbox get-endpoint <sandbox-id> my-phone
    ```
-3. 把 endpoint 和密码粘进 App（支持「从链接导入」），选档位，点「连接」
+3. 打开首页「连接配置」，粘贴 endpoint 和密码（支持从链接导入端点），选好档位后点「保存并连接」。下次可直接在首页连接或断开。点「权限管理」检查授权，点右上角设置查看连接详情。
 4. 在沙盒里确认设备在线并拿到端口：
    ```sh
    hc sandbox ls-clients <sandbox-id>
@@ -73,12 +73,12 @@ HighClaws 沙盒                      手机 App
    hc sandbox inspect <sandbox-id>   # provision.ProvisionProxy_result.upstream_ip + mapped_ports.wireguard
    hc sandbox egress get <host>      # wg_local_public_key
    ```
-2. 在 App 的「出网代理（SOCKS5）」卡片里填 **Server WireGuard Endpoint**、**Sandbox WireGuard Public Key**，
+2. 点击首页「出网代理」卡片的文字进入配置页（右侧开关可直接启停已配置的代理），填写 **Server WireGuard Endpoint**、**Sandbox WireGuard Public Key**，
    **Preshared Key** 按需填写（可留空），点「启动代理」；首次启动会自动生成客户端密钥对。
-3. 卡片里出现 **Client WireGuard Public Key** → 点「复制公钥」，填回网页的「客户端 WireGuard 公钥」并打开「出口代理开关」
+3. 配置页出现 **Client WireGuard Public Key** → 点「复制公钥」，填回网页的「客户端 WireGuard 公钥」并打开「出口代理开关」
    （或 `hc sandbox egress set <host> on --public-key <客户端公钥>`；要 psk 再加 `--preshared-key`，会提示输入）。
    连接（`hc sandbox egress get <host>` 里 `healthy` 为 true）和开关（`--switch-status` 里 `enabled` 为 true）两样都开才会生效。
-4. 卡片状态从「启动中」变成「运行中」需要先完成 WireGuard 握手（超时/握手丢失会显示明确错误）；之后沙盒里走 `10.8.255.254:1080` SOCKS5 的流量就会从手机自身的网络出去。
+4. 代理状态从「启动中」变成「运行中」需要先完成 WireGuard 握手（超时/握手丢失会显示明确错误）；之后沙盒里走 `10.8.255.254:1080` SOCKS5 的流量就会从手机自身的网络出去。
    代理运行在 `HcNodeService` 前台服务里（常驻通知 + PARTIAL_WAKE_LOCK），断开隧道、服务销毁或从最近任务划掉 App 时都会自动停止。SOCKS5 仍按 `hc-proxy` 协议不设用户名密码，但只接受 WireGuard 对端 `10.8.255.1` 的连接，其它来源会被直接关闭并写入日志。
 
 ## 控制通道
@@ -168,7 +168,7 @@ scripts/    构建脚本（Windows）与 APK 体积度量脚本
 - 隧道与反向 SSH 协议来自 [highclaws-com/cli](https://github.com/highclaws-com/cli)（MIT），VLESS/Reality 传输使用 [sing-box](https://github.com/SagerNet/sing-box)（GPL-3.0）
 - 出网代理（`hc-proxy`）来自 cli 的 `proxy-helper`，使用 [wireguard-go](https://github.com/WireGuard/wireguard-go)（MIT）与 [go-socks5](https://github.com/armon/go-socks5)（MIT）
 - Shizuku 集成使用 [Shizuku-API](https://github.com/RikkaApps/Shizuku-API)（MIT）
-- 界面配色与字体参考 HighClaws 官网，Inter 字体（SIL OFL 1.1）
+- 双龙虾插画取自 [HighClaws 官网](https://highclaws.com/)（landing-1-resized.png 与 landing-2-resized.png），界面配色与字体参考官网，Inter 字体（SIL OFL 1.1）
 
 ## 许可证
 
