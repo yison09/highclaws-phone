@@ -47,7 +47,7 @@ const (
 	stateDisconnected = "disconnected"
 	stateError        = "error"
 
-	buildVersion = "0.3.2"
+	buildVersion = "0.4.0"
 
 	maxRetryWait        = 10 * time.Minute
 	sshHandshakeTimeout = 20 * time.Second

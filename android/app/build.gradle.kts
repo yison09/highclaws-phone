@@ -18,8 +18,8 @@ android {
         minSdk = 30
         targetSdk = 35
         // Bump with every release tag (vX.Y.Z <-> versionName X.Y.Z).
-        versionCode = 5
-        versionName = "0.3.2"
+        versionCode = 6
+        versionName = "0.4.0"
 
         // hcnode.aar ships only arm64-v8a; keep the APK single-ABI.
         ndk {
