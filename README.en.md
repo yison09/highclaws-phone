@@ -53,7 +53,7 @@ Protocol details in [docs/architecture.md](docs/architecture.md).
    ```sh
    hc sandbox get-endpoint <sandbox-id> my-phone
    ```
-3. Paste the endpoint and password into the app (it also supports "import from link"), pick a backend and tap Connect
+3. Open **Connection**, paste the endpoint (or import it from a link) and password, choose a backend and tap **Save and connect**. Use the home screen to reconnect or disconnect, **Permissions** to review access, and the settings button for connection details.
 4. Confirm the device is online in the sandbox and get its port:
    ```sh
    hc sandbox ls-clients <sandbox-id>
@@ -71,7 +71,7 @@ Protocol details in [docs/architecture.md](docs/architecture.md).
    hc sandbox inspect <sandbox-id>   # provision.ProvisionProxy_result.upstream_ip + mapped_ports.wireguard
    hc sandbox egress get <host>      # wg_local_public_key
    ```
-2. In the app's "Egress Proxy (SOCKS5)" card, fill in **Server WireGuard Endpoint** and
+2. Tap the **Egress proxy** tile to configure it. The switch starts or stops a configured proxy. Fill in **Server WireGuard Endpoint** and
    **Sandbox WireGuard Public Key**; fill **Preshared Key** if needed (can be left empty) and tap "Start Proxy".
    The client keypair is generated automatically on first start.
 3. The card shows the **Client WireGuard Public Key** — tap "Copy public key" and paste it back into the console's
@@ -176,7 +176,7 @@ scripts/    Build scripts (Windows) and the APK size measurement script
 - Tunnel and reverse SSH protocol from [highclaws-com/cli](https://github.com/highclaws-com/cli) (MIT); VLESS/Reality transport via [sing-box](https://github.com/SagerNet/sing-box) (GPL-3.0)
 - Egress proxy (`hc-proxy`) from cli's `proxy-helper`, using [wireguard-go](https://github.com/WireGuard/wireguard-go) (MIT) and [go-socks5](https://github.com/armon/go-socks5) (MIT)
 - Shizuku integration uses [Shizuku-API](https://github.com/RikkaApps/Shizuku-API) (MIT)
-- Colors and fonts follow the HighClaws website; Inter font (SIL OFL 1.1)
+- The two mascot illustrations come from the [HighClaws website](https://highclaws.com/) (landing-1-resized.png and landing-2-resized.png). Colors and fonts follow the site; Inter font (SIL OFL 1.1)
 
 ## License
 

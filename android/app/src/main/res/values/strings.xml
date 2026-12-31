@@ -138,4 +138,26 @@
     <string name="notif_proxy_running">Egress proxy on</string>
     <string name="notif_proxy_starting">Egress proxy starting…</string>
     <string name="notif_action_stop_proxy">Stop proxy</string>
+
+    <string name="home_settings">Settings</string>
+    <string name="home_remote">Remote control</string>
+    <string name="home_backend">Mode · %1$s</string>
+    <string name="home_mode">Mode</string>
+    <string name="home_quick">Quick switches</string>
+    <string name="home_device">Device &amp; app</string>
+    <string name="home_access">Permissions</string>
+    <string name="home_ready">%1$s ready</string>
+    <string name="home_language">Language</string>
+    <string name="home_proxy">Egress proxy</string>
+    <string name="home_awake">Keep awake</string>
+    <string name="home_on">On</string>
+    <string name="home_off">Off</string>
+    <string name="home_back">Back</string>
+    <string name="home_save">Save</string>
+    <string name="home_save_connect">Save and connect</string>
+    <string name="home_next">Changes to the endpoint and password take effect on the next connection.</string>
+    <string name="home_import_failed">Could not import the endpoint. Check the link and try again.</string>
+    <string name="home_importing">Importing…</string>
+    <string name="home_mode_hint">The selected mode applies to the next command.</string>
+    <string name="home_proxy_save">Save proxy settings</string>
 </resources>
